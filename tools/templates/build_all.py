@@ -17,6 +17,7 @@ blue=PatternFill("solid",fgColor="1F4E79"); grey=PatternFill("solid",fgColor="7F
 FN="Arial"; AM="Nyala"
 out={}
 for fid,(prefix,title,fmt,dunit,notes,items) in sorted(F.items()):
+    if fid == 10: continue  # hotel: built in depth by build_hospitality.py
     rows=[]; cats=[]
     for i,line in enumerate([l for l in items.strip().splitlines() if l.strip()]):
         parts=[p.strip() for p in line.split("|")]
@@ -74,5 +75,5 @@ for fid,(prefix,title,fmt,dunit,notes,items) in sorted(F.items()):
     fn=f"NetPOS_{prefix}_{EN[fid]}_Items_Template.xlsx"
     wb.save(sys.argv[1]+"/"+fn); out[fid]=fn
     print(fid, len(rows), fn)
-out[9]="NetPOS_Restaurant_Cafe_Bar_Items_Template.xlsx"
+out[9]="NetPOS_Restaurant_Cafe_Bar_Items_Template.xlsx"; out[10]="NetPOS_HTL_Hotel_Items_Template_v2.xlsx"
 json.dump(out,open(sys.argv[1]+"/../tpl_map.json","w"))
