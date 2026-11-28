@@ -308,7 +308,7 @@ def restaurant():
         summary_row += 1
         row += 2
     rc.freeze_panes = "A7"
-    wb.save(f"{OUT}/NetPOS_Restaurant_Cafe_Items_Template.xlsx")
+    wb.save(f"{OUT}/NetPOS_Restaurant_Cafe_Bar_Items_Template.xlsx")
     print("restaurant", len(rows), "items,", len(ing), "ingredients,", len(RECIPES), "recipes")
 
 
@@ -448,7 +448,7 @@ def hotel():
             if j == 2:
                 c.fill = YELLOW
     rc.freeze_panes = "A11"
-    wb.save(f"{OUT}/NetPOS_HTL_Hotel_Items_Template.xlsx")
+    wb.save(f"{OUT}/NetPOS_HTL_Hotel_Items_Template_v2.xlsx")
     print("hotel", len(rows), "items")
 
 
