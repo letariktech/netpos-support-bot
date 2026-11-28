@@ -5,15 +5,40 @@ import { registerMerchant } from "./merchant";
 import { ensureSchema } from "./schema";
 import { registerStaff } from "./staff";
 import type { Env } from "./types";
+import { adminIds } from "./util";
+
+/** Tell the admins what broke, so problems are visible without opening Cloudflare logs */
+async function reportError(env: Env, err: unknown, where: string) {
+  console.error("bot error", where, err);
+  const e = err as { message?: string; description?: string; stack?: string };
+  const text = `⚠️ NetPOS bot error (${where})\n${e?.description ?? e?.message ?? String(err)}\n\n${(e?.stack ?? "").split("\n").slice(0, 4).join("\n")}`;
+  const bot = new Bot(env.BOT_TOKEN);
+  for (const id of adminIds(env.ADMIN_IDS)) {
+    try {
+      await bot.api.sendMessage(id, text.slice(0, 3500));
+    } catch {
+      /* ignore */
+    }
+  }
+}
 
 export function makeBot(env: Env): Bot {
   const bot = new Bot(env.BOT_TOKEN);
   const db = new Db(env);
+  // grammY's bot.catch only applies to long polling; in webhook mode we must catch here,
+  // otherwise Telegram gets a 500 and keeps re-sending the same update.
+  bot.use(async (ctx, next) => {
+    try {
+      await next();
+    } catch (err) {
+      const kind = Object.keys(ctx.update).filter((k) => k !== "update_id").join(",");
+      await reportError(env, err, `update ${kind}`);
+    }
+  });
   registerStaff(bot, env, db);
   registerMerchant(bot, env, db);
   // any button we don't recognise (e.g. from an old message): stop the loading spinner
   bot.on("callback_query", (ctx) => ctx.answerCallbackQuery());
-  bot.catch((err) => console.error("bot error", err.error));
   return bot;
 }
 
@@ -75,7 +100,13 @@ export default {
         handler: webhookCallback(makeBot(env), "cloudflare-mod", { secretToken: await webhookSecret(env) }),
       };
     }
-    return cached.handler(request);
+    try {
+      return await cached.handler(request);
+    } catch (err) {
+      if (String(err).includes("secret")) return new Response("Unauthorized", { status: 401 });
+      await reportError(env, err, "webhook");
+      return new Response("OK"); // never make Telegram retry forever
+    }
   },
 
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
