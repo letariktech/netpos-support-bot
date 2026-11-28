@@ -2,8 +2,9 @@
 
 Telegram support bot for NetPOS (mposmaster.com) merchants and cashiers. Runs on Cloudflare Workers with grammY and D1 — no server, no monthly hosting cost.
 
-**Stage 1 (this version):** tickets, staff group with one topic per ticket, two-way chat, staff registration and roles, escalation, SLA alerts, on-call, auto-close, ratings, and new-customer (lead) capture.
-**Next stages:** onboarding assistant (eTrade TIN lookup + verification), quick-help guides, Hypercare check-ins, reports.
+**Stage 1:** tickets, staff group with one topic per ticket, two-way chat, staff registration and roles, escalation, SLA alerts, on-call, auto-close, ratings, and new-customer (lead) capture.
+**Stage 2:** onboarding assistant — TIN → eTrade lookup → owner/manager confirms → Telegram phone matched against eTrade → license/sector → registration ticket for L2 (registration/certificate) + the sector's item template. Anything that can't be verified automatically (eTrade down or not found, phone mismatch, TIN already used by another account) is flagged in the ticket for manual checking.
+**Next stages:** quick-help guides, Hypercare check-ins, reports, templates for the remaining sectors.
 
 ---
 
@@ -51,6 +52,9 @@ Worker → **Settings → Variables and Secrets → Add** → Type: **Secret**�
 | መዝጋት | ✅ ዝጋ ወይም `/close` — ነጋዴው ⭐1–5 ይገመግማል |
 | ቡድኑን ማየት | `/team` (Admin / Team Lead) |
 | ተረኛ መመደብ | `/oncall` (Admin / Team Lead) — ለዚህ ሳምንት |
+| eTrade መሞከር | `/etrade 0012345678` (በቦቱ የግል chat) — ቦቱ ከeTrade የሚያነበውን ያሳያል |
+
+**የምዝገባ ቲኬቶች (🆕 Registration):** ✅ ተረጋግጧል ማለት የነጋዴው Telegram ስልክ eTrade ላይ ካለው ጋር ተመሳስሏል ማለት ነው። ⚠️ በእጅ ያረጋግጡ ካለ፣ ስቶሩን ከመክፈትዎ በፊት ደውለው ወይም የንግድ ፈቃዱን አይተው ያረጋግጡ። ከቦቱ የተላከው eTrade መረጃ በtopic-ኡ ውስጥ አለ።
 
 **SLA (የመጀመሪያ መልስ):** 🔴 P1 15 ደቂቃ · 🟠 P2 1 ሰዓት · 🟢 P3 4 ሰዓት — በስራ ሰዓት (ሰኞ–ቅዳሜ 8:00–19:00)። ካለፈ → Team Lead፣ በእጥፍ ካለፈ → Admin። ከሰዓት ውጭ P1 → ተረኛው ሰራተኛ፣ በ15 ደቂቃ ካልተያዘ → Team Lead።
 
@@ -69,6 +73,10 @@ npm run dev           # local worker
 | `src/index.ts` | Worker entry: webhook (with secret check) and the 5-minute cron |
 | `src/merchant.ts` | Language, role, menus, ticket wizard, lead capture, merchant → staff relay, ratings |
 | `src/staff.ts` | `/setup`, staff registration and approval, ticket buttons, escalation, staff → merchant relay, `/oncall`, `/team` |
+| `src/onboard.ts` | Stage 2 onboarding flow and `/etrade` diagnostic |
+| `src/etrade.ts` | eTrade lookup (tolerant parsing, 7-day cache, photos dropped) |
+| `src/sectors.ts` | 517 license codes → 22 sector families → item templates (generated) |
+| `templates/` | Item templates sent to new merchants |
 | `src/tickets.ts` | Topic creation, ticket summary, close/reopen |
 | `src/cron.ts` | SLA alerts, P1 after-hours escalation, auto-close, cleanup |
 | `src/i18n.ts` | Amharic / English texts, categories, sectors, roles |

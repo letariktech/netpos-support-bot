@@ -18,21 +18,44 @@ const SCHEMA_V1 = [
 ];
 
 let ready = false;
+/** tests only */
+export function resetSchemaFlag() {
+  ready = false;
+}
+
+/** Stage 2: onboarding (eTrade lookup, verification) */
+async function migrateV2(env: Env) {
+  const cols = async (table: string) =>
+    ((await env.DB.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>()).results ?? []).map((c) => c.name);
+  const stmts: string[] = [
+    `CREATE TABLE IF NOT EXISTS etrade_cache ( tin TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at TEXT NOT NULL DEFAULT (datetime('now')) )`,
+  ];
+  if (!(await cols("users")).includes("verified")) stmts.push(`ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0`);
+  if (!(await cols("tickets")).includes("note")) stmts.push(`ALTER TABLE tickets ADD COLUMN note TEXT`);
+  await env.DB.batch(stmts.map((q) => env.DB.prepare(q)));
+}
+
+export const SCHEMA_VERSION = "2";
 
 export async function ensureSchema(env: Env): Promise<void> {
   if (ready) return;
+  let version: string | null = null;
   try {
     const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'schema_version'").first<{ value: string }>();
-    if (r?.value === "1") {
-      ready = true;
-      return;
-    }
+    version = r?.value ?? null;
   } catch {
     /* tables don't exist yet */
   }
-  await env.DB.batch(SCHEMA_V1.map((s) => env.DB.prepare(s)));
+  if (version === SCHEMA_VERSION) {
+    ready = true;
+    return;
+  }
+  if (version !== "1") await env.DB.batch(SCHEMA_V1.map((s) => env.DB.prepare(s)));
+  await migrateV2(env);
   await env.DB.prepare(
-    "INSERT INTO settings (key, value) VALUES ('schema_version', '1') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  ).run();
+    "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  )
+    .bind(SCHEMA_VERSION)
+    .run();
   ready = true;
 }

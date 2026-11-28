@@ -34,6 +34,7 @@ export const SLA_MINUTES: Record<Priority, number> = { P1: 15, P2: 60, P3: 240 }
 
 export function catLabel(id: string, lang: Lang): string {
   if (id === "SALES") return lang === "am" ? "🆕 አዲስ ደንበኛ" : "🆕 New customer";
+  if (id === "ONBOARD") return lang === "am" ? "🆕 የነጋዴ ምዝገባ" : "🆕 Merchant registration";
   const c = CATEGORIES.find((x) => x.id === id);
   return c ? c[lang] : id;
 }
@@ -45,7 +46,7 @@ const S = {
     en: "👋 Welcome to <b>NetPOS (mposmaster.com)</b> customer support!\n\nWho are you?",
   },
   roleMerchant: { am: "🏪 ነጋዴ / ካሸር ነኝ", en: "🏪 I'm a merchant / cashier" },
-  roleLead: { am: "🆕 POS መግዛት / መመዝገብ እፈልጋለሁ", en: "🆕 I want to buy / register a POS" },
+  roleLead: { am: "🆕 በNetPOS መመዝገብ እፈልጋለሁ", en: "🆕 I want to register with NetPOS" },
   roleShopper: { am: "🛒 ኦንላይን ገዢ ነኝ", en: "🛒 I'm an online shopper" },
   mainMenu: { am: "ዋና ማውጫ — ምን ልርዳዎት?", en: "Main menu — how can we help?" },
   btnFaq: { am: "🛠 ፈጣን መፍትሄዎች", en: "🛠 Quick help" },
@@ -126,6 +127,58 @@ const S = {
     en: "✅ Thank you! One of our sales team will call you soon.\n\n🎫 Number: <b>{no}</b>",
   },
   cancelled: { am: "ተሰርዟል።", en: "Cancelled." },
+  // ---------- onboarding (Stage 2) ----------
+  obAskTin: {
+    am: "🆕 <b>በNetPOS መመዝገብ</b>\n\nየንግድዎን <b>TIN</b> (10 አሃዝ) ይጻፉ። መረጃዎን ከeTrade (ንግድ ሚኒስቴር) በራሳችን እናመጣለን።\n\n<i>መመዝገብ የሚችሉት የድርጅቱ ባለቤት ወይም ሥራ አስኪያጅ ብቻ ናቸው።</i>",
+    en: "🆕 <b>Register with NetPOS</b>\n\nType your business <b>TIN</b> (10 digits). We'll fetch your details from eTrade (Ministry of Trade).\n\n<i>Only the business owner or manager can register.</i>",
+  },
+  obNoTin: { am: "📝 TIN / ንግድ ፈቃድ ገና የለኝም", en: "📝 I don't have a TIN / license yet" },
+  obSearching: { am: "⏳ መረጃዎን ከeTrade እየፈለግን ነው…", en: "⏳ Looking up your business on eTrade…" },
+  obFound: {
+    am: "🔎 <b>በeTrade የተገኘው መረጃ</b>\n\n🏢 <b>{name}</b>\n🆔 TIN: <code>{tin}</code>\n{licenses}{address}\n\nይህ የእርስዎ ድርጅት ነው? እርስዎ <b>ባለቤቱ ወይም ሥራ አስኪያጁ</b> ነዎት?",
+    en: "🔎 <b>Found on eTrade</b>\n\n🏢 <b>{name}</b>\n🆔 TIN: <code>{tin}</code>\n{licenses}{address}\n\nIs this your business, and are you its <b>owner or manager</b>?",
+  },
+  obYesMine: { am: "✅ አዎ፣ የእኔ ነው", en: "✅ Yes, it's mine" },
+  obNotMine: { am: "❌ አይደለም", en: "❌ No" },
+  obRetypeTin: { am: "እሺ። ትክክለኛውን TIN ይጻፉ፦", en: "OK. Please type the correct TIN:" },
+  obNotFound: {
+    am: "⚠️ ይህ TIN በeTrade አልተገኘም። ቁጥሩን አረጋግጠው እንደገና ይጻፉ፣ ወይም ሰራተኛችን በእጅ እንዲያረጋግጥ ይቀጥሉ።",
+    en: "⚠️ This TIN wasn't found on eTrade. Check it and type it again, or continue and our team will verify it manually.",
+  },
+  obUnavailable: {
+    am: "⚠️ eTrade አሁን ምላሽ አልሰጠም። ችግር የለም — ጥቂት መረጃ ይስጡን፤ ሰራተኛችን በእጅ ያረጋግጣል።",
+    en: "⚠️ eTrade isn't responding right now. No problem — give us a few details and our team will verify manually.",
+  },
+  obManualBtn: { am: "➡️ በእጅ እንዲረጋገጥ ቀጥል", en: "➡️ Continue with manual check" },
+  obAskName: { am: "🏢 የድርጅትዎን ስም ይጻፉ (በንግድ ፈቃዱ ላይ እንዳለው)፦", en: "🏢 Type your business name (as on the trade license):" },
+  obAskPhone: {
+    am: "📱 ማንነትዎን ለማረጋገጥ ከታች ያለውን <b>“ስልክ ቁጥሬን አጋራ”</b> ቁልፍ ይጫኑ። ቁጥሩን eTrade ላይ ካለው ጋር እናመሳክራለን።",
+    en: "📱 To verify you, tap <b>“Share my phone number”</b> below. We'll match it with the number on eTrade.",
+  },
+  obUseButton: { am: "እባክዎ ከታች ያለውን “📱 ስልክ ቁጥሬን አጋራ” ቁልፍ ይጫኑ።", en: "Please tap the “📱 Share my phone number” button below." },
+  obVerified: { am: "✅ ተረጋግጧል! ስልክ ቁጥርዎ eTrade ላይ ካለው ጋር ተመሳስሏል።", en: "✅ Verified! Your phone number matches eTrade." },
+  obNotVerified: {
+    am: "⏳ ስልክ ቁጥርዎ eTrade ላይ ካለው ጋር አልተመሳሰለም። ችግር የለም — የምዝገባ ባለሙያችን በእጅ ያረጋግጥልዎታል።",
+    en: "⏳ Your phone number doesn't match eTrade. No problem — our registration team will verify you manually.",
+  },
+  obDup: {
+    am: "ℹ️ ይህ TIN ቀደም ሲል በሌላ Telegram አካውንት ተመዝግቧል። የምዝገባ ባለሙያችን ያረጋግጥልዎታል።",
+    en: "ℹ️ This TIN was already registered from another Telegram account. Our registration team will check it.",
+  },
+  obPickLicense: { am: "📜 በNetPOS የሚጠቀሙበት የትኛው ፈቃድ/ዘርፍ ነው?", en: "📜 Which license / sector will you use NetPOS for?" },
+  obPickFamily: { am: "🗂 የንግድዎ ዘርፍ የትኛው ነው?", en: "🗂 Which sector is your business in?" },
+  obDone: {
+    am: "🎉 <b>የምዝገባ ጥያቄዎ ደርሶናል!</b>\n\n🎫 ቁጥር፦ <b>{no}</b>\n\nየምዝገባ ባለሙያችን ስቶርዎን ከፍቶ የEIMS ሰርተፊኬቱን ያዘጋጅልዎታል፤ በዚሁ chat ያገኝዎታል። ጥያቄ ካለዎት እዚሁ ይጻፉ።",
+    en: "🎉 <b>We've received your registration request!</b>\n\n🎫 Number: <b>{no}</b>\n\nOur registration specialist will open your store and set up your EIMS certificate, and will contact you in this chat. Write here if you have questions.",
+  },
+  obTemplate: {
+    am: "📦 <b>የዕቃዎች ዝርዝር template — {family}</b>\n\nስቶርዎ ሲከፈት ዕቃዎችዎን በቀላሉ ለማስገባት ይህን ፋይል ይሙሉት። የመጀመሪያው sheet (“መመሪያ”) አሞላሉን ያስረዳል። ሲጨርሱ እዚሁ ይላኩልን።",
+    en: "📦 <b>Item list template — {family}</b>\n\nFill in this file so your items can be loaded quickly when your store opens. The first sheet explains how. Send it back here when done.",
+  },
+  obTemplateSoon: {
+    am: "📦 የ“{family}” ዘርፍ የዕቃዎች template በዝግጅት ላይ ነው፤ ባለሙያችን ይልክልዎታል።",
+    en: "📦 The item template for “{family}” is being prepared; our specialist will send it to you.",
+  },
   serviceDown: {
     am: "⚠️ ይቅርታ፣ አሁን ቲኬቱን ማስተላለፍ አልቻልንም። እባክዎ {phone} ይደውሉ።",
     en: "⚠️ Sorry, we couldn't forward your ticket right now. Please call {phone}.",

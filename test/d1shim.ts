@@ -12,7 +12,9 @@ class Stmt {
 }
 export function makeD1(migrate = true): any {
   const db = new DatabaseSync(":memory:");
-  if (migrate) db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  if (migrate) {
+    for (const f of ["0001_init.sql", "0002_onboarding.sql"]) db.exec(readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"));
+  }
   return {
     prepare: (sql: string) => new Stmt(db, sql),
     batch: async (stmts: Stmt[]) => { for (const st of stmts) await st.run(); return []; },

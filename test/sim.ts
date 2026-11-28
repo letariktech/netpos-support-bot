@@ -1,7 +1,9 @@
 import { makeBot } from "../src/index";
 import { runScheduled } from "../src/cron";
 import { makeD1 } from "./d1shim";
-import { ensureSchema } from "../src/schema";
+import { ensureSchema, resetSchemaFlag } from "../src/schema";
+import { readFileSync } from "node:fs";
+const ensureSchemaFresh = async (e: any) => { resetSchemaFlag(); await ensureSchema(e); };
 
 const ADMIN = 1, STAFF = 2, MERCHANT = 10, GROUP = -100500;
 const D1 = makeD1();
@@ -17,6 +19,7 @@ function fake(method: string, p: any): any {
     case "createForumTopic": return { message_thread_id: ++topic, name: p.name, icon_color: p.icon_color };
     case "sendMessage": return { message_id: ++mid, date: 0, chat: { id: p.chat_id, type: "private" }, text: p.text };
     case "copyMessage": return { message_id: ++mid };
+    case "sendDocument": return { message_id: ++mid, date: 0, chat: { id: p.chat_id, type: "private" }, document: { file_id: "DOC1", file_unique_id: "d" } };
     default: return true;
   }
 }
@@ -134,18 +137,97 @@ calls.length = 0;
 await send(cmd(20, "Kebede", "/start"));
 await send(cb(20, "Kebede", "lang:en"));
 await send(cb(20, "Kebede", "role:lead"));
+await send(cb(20, "Kebede", "ob:notin"));
 await send(priv(20, "Kebede", { text: "Kebede Cafe" }));
 await send(priv(20, "Kebede", { contact: { phone_number: "+251911000000", first_name: "Kebede", user_id: 20 } }));
 await send(cb(20, "Kebede", "lead:sec:HOSP"));
 check(calls.some((c) => c.m === "createForumTopic" && /Lead/.test(c.p.name)), "lead creates sales topic");
 check((D1.raw.prepare("SELECT phone FROM users WHERE tg_id=20").get() as any).phone === "+251911000000", "lead phone stored");
 
+// ---------- onboarding (Stage 2) with a mocked eTrade ----------
+let etradeMode: "ok" | "down" = "ok";
+const fetchLog: string[] = [];
+(globalThis as any).fetch = async (url: string) => {
+  fetchLog.push(String(url));
+  if (String(url).includes("raw.githubusercontent.com")) return new Response(new Uint8Array([1, 2, 3]));
+  if (etradeMode === "down") throw new Error("connect timeout");
+  if (String(url).includes("GetRegistrationInfoByTin/0099887766")) {
+    return new Response(JSON.stringify({
+      Tin: "0099887766", BusinessName: "ጣዕም ካፌና ሬስቶራንት", ManagerName: "Almaz T", MobilePhone: "0911223344",
+      Photo: "x".repeat(400),
+      Businesses: [{ LicenceNumber: "AA/14/1/5555", Region: "አዲስ አበባ", SubCity: "ቦሌ", SubGroups: [{ Code: "64113", Description: "Restaurant" }] }],
+    }));
+  }
+  return new Response("", { status: 404 });
+};
+const OB = 30;
+calls.length = 0;
+await send(cmd(OB, "Almaz", "/start"));
+await send(cb(OB, "Almaz", "lang:am"));
+await send(cb(OB, "Almaz", "role:lead"));
+await send(priv(OB, "Almaz", { text: "0099887766" }));
+const found = last("editMessageText");
+check(found && /ጣዕም ካፌና ሬስቶራንት/.test(found.p.text) && /64113/.test(found.p.text), "eTrade data shown for confirmation");
+const cached = D1.raw.prepare("SELECT data FROM etrade_cache WHERE tin='0099887766'").get() as any;
+check(cached && !/xxxx/.test(cached.data), "eTrade cached without photo");
+await send(cb(OB, "Almaz", "ob:yes"));
+check(last("sendMessage")!.p.reply_markup?.keyboard?.[0]?.[0]?.request_contact, "asks to share Telegram phone");
+await send(priv(OB, "Almaz", { text: "0911223344" }));
+check(/ቁልፍ/.test(last("sendMessage")!.p.text), "typed phone not accepted, must use button");
+calls.length = 0;
+await send(priv(OB, "Almaz", { contact: { phone_number: "251911223344", first_name: "Almaz", user_id: OB } }));
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === OB && /ተረጋግጧል/.test(c.p.text)), "phone matched → verified");
+const obTopic = calls.find((c) => c.m === "createForumTopic");
+check(obTopic && /Registration · ጣዕም/.test(obTopic.p.name), "registration topic: " + obTopic?.p.name);
+const obTk = D1.raw.prepare("SELECT * FROM tickets WHERE kind='onboard' AND merchant_id=?").get(OB) as any;
+check(obTk && obTk.queue === "L2_ONBOARD" && /✅ ተረጋግጧል/.test(obTk.note) && /ሬስቶራንት/.test(obTk.note), "onboard ticket → L2 registration, verified, sector");
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && /<pre>/.test(c.p.text)), "raw eTrade data posted for staff");
+check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === OB), "restaurant template sent");
+check((D1.raw.prepare("SELECT verified, kind, tin FROM users WHERE tg_id=?").get(OB) as any).verified === 1, "user marked verified merchant");
+
+// second account, same TIN, different phone → manual check
+const OB2 = 31;
+await send(cmd(OB2, "Imposter", "/start"));
+await send(cb(OB2, "Imposter", "lang:am"));
+await send(cb(OB2, "Imposter", "role:lead"));
+await send(priv(OB2, "Imposter", { text: "0099887766" }));
+await send(cb(OB2, "Imposter", "ob:yes"));
+calls.length = 0;
+await send(priv(OB2, "Imposter", { contact: { phone_number: "+251922000000", first_name: "I", user_id: OB2 } }));
+const t2b = D1.raw.prepare("SELECT * FROM tickets WHERE kind='onboard' AND merchant_id=?").get(OB2) as any;
+check(t2b && /በእጅ ያረጋግጡ/.test(t2b.note) && /በሌላ Telegram/.test(t2b.note), "mismatch + duplicate TIN flagged for manual check");
+check((D1.raw.prepare("SELECT verified FROM users WHERE tg_id=?").get(OB2) as any).verified === 0, "not verified");
+
+// eTrade down → manual details, sector picked from list
+etradeMode = "down";
+const OB3 = 32;
+await send(cmd(OB3, "Hana", "/start"));
+await send(cb(OB3, "Hana", "lang:am"));
+await send(cb(OB3, "Hana", "role:lead"));
+await send(priv(OB3, "Hana", { text: "0011223344" }));
+check(calls.some((c) => /eTrade አሁን ምላሽ/.test(c.p.text ?? "")), "eTrade down message");
+await send(priv(OB3, "Hana", { text: "Hana Boutique" }));
+await send(priv(OB3, "Hana", { contact: { phone_number: "+251933000000", first_name: "H", user_id: OB3 } }));
+check(last("sendMessage")!.p.reply_markup?.inline_keyboard?.flat().some((b: any) => b.callback_data === "ob:fam:4"), "sector list offered");
+calls.length = 0;
+await send(cb(OB3, "Hana", "ob:fam:4"));
+const t3 = D1.raw.prepare("SELECT * FROM tickets WHERE kind='onboard' AND merchant_id=?").get(OB3) as any;
+check(t3 && t3.branch === "Hana Boutique" && /eTrade አልመለሰም/.test(t3.note), "manual onboarding ticket created");
+check(calls.some((c) => c.m === "sendMessage" && /በዝግጅት/.test(c.p.text ?? "")), "no template yet → told staff will send");
+
 // self-migration on an empty database
 const fresh = makeD1(false);
 await ensureSchema({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
-check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
+check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
+check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "2", "schema version 2");
+// upgrade from a v1 database
+const v1 = makeD1(false);
+v1.raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+v1.raw.exec("INSERT INTO settings (key, value) VALUES ('schema_version','1')");
+await ensureSchemaFresh({ DB: v1 } as any);
+check((v1.raw.prepare("PRAGMA table_info(users)").all() as any[]).some((c) => c.name === "verified"), "v1 → v2 upgrade adds columns");
 check((fresh.raw.prepare("SELECT max(id) AS m FROM tickets").get() as any).m === 1001, "ticket numbering starts at 1001 after self-migration");
 
 // no keyboard sent anywhere may contain an empty row

@@ -33,6 +33,20 @@ export class Db {
   async setPhone(id: number, phone: string) {
     await this.d.prepare("UPDATE users SET phone = ? WHERE tg_id = ?").bind(phone, id).run();
   }
+  async setVerified(id: number, v: boolean) {
+    await this.d.prepare("UPDATE users SET verified = ? WHERE tg_id = ?").bind(v ? 1 : 0, id).run();
+  }
+  /** Another Telegram account already registered (verified or onboarding ticket) with this TIN */
+  async tinTakenByOther(tin: string, id: number): Promise<boolean> {
+    const r = await this.d
+      .prepare(
+        `SELECT 1 AS x FROM users WHERE tin = ? AND tg_id != ? AND verified = 1
+         UNION SELECT 1 FROM tickets WHERE tin = ? AND merchant_id != ? AND kind = 'onboard' LIMIT 1`,
+      )
+      .bind(tin, id, tin, id)
+      .first<{ x: number }>();
+    return !!r;
+  }
   async branches(id: number): Promise<string[]> {
     const r = await this.d.prepare("SELECT name FROM branches WHERE tg_id = ? ORDER BY name").bind(id).all<{ name: string }>();
     return r.results.map((x) => x.name);
@@ -136,10 +150,10 @@ export class Db {
   async createTicket(t: Partial<Ticket> & { merchant_id: number; category: string }): Promise<Ticket> {
     const r = await this.d
       .prepare(
-        `INSERT INTO tickets (merchant_id, kind, tin, branch, category, priority, queue)
-         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+        `INSERT INTO tickets (merchant_id, kind, tin, branch, category, priority, queue, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
       )
-      .bind(t.merchant_id, t.kind ?? "support", t.tin ?? null, t.branch ?? null, t.category, t.priority ?? "P3", t.queue ?? "L1")
+      .bind(t.merchant_id, t.kind ?? "support", t.tin ?? null, t.branch ?? null, t.category, t.priority ?? "P3", t.queue ?? "L1", t.note ?? null)
       .first<Ticket>();
     return r!;
   }

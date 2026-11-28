@@ -43,16 +43,18 @@ export async function summaryText(db: Db, tk: Ticket): Promise<string> {
     `🎫 <b>${ticketNo(tk.id)}</b> · ${prioLabel(tk.priority)} · ${STATUS_LABEL[tk.status]}`,
     `━━━━━━━━━━━━━━`,
     `👤 ${who}`,
-    tk.kind === "lead" && m?.phone ? `📱 ${esc(m.phone)}` : "",
+    tk.kind !== "support" && m?.phone ? `📱 ${esc(m.phone)}` : "",
     tk.tin ? `🏢 TIN: <code>${esc(tk.tin)}</code>` : "",
-    tk.branch ? `🏬 ${tk.kind === "lead" ? "ዘርፍ" : "ብራንች"}: ${esc(tk.branch)}` : "",
+    tk.branch ? `🏬 ${tk.kind === "lead" ? "ዘርፍ" : tk.kind === "onboard" ? "ድርጅት" : "ብራንች"}: ${esc(tk.branch)}` : "",
+    tk.note ? `\n${esc(tk.note)}\n` : "",
     `📂 ${esc(catLabel(tk.category, "am"))}`,
     `📥 ወረፋ: ${ROLE_LABEL[tk.queue]}`,
     `🧑‍💼 የያዘው: ${assignee ? esc(assignee.name) : "—"}`,
     "",
     `<i>እዚህ topic ውስጥ የሚጽፉት ለነጋዴው ይደርሳል። በ // የሚጀምር መልእክት የውስጥ ማስታወሻ ነው፤ አይላክም።</i>`,
   ];
-  return lines.filter((l, i) => l !== "" || i === 9).join("\n");
+  const hint = lines.length - 2;
+  return lines.filter((l, i) => l !== "" || i === hint).join("\n");
 }
 
 export async function refreshSummary(api: Api, db: Db, tk: Ticket) {
@@ -92,11 +94,11 @@ export async function openTicketTopic(
 ): Promise<boolean> {
   const gid = await db.groupId();
   if (!gid) return false;
-  const label = tk.kind === "lead" ? "Lead" : (CATEGORIES.find((c) => c.id === tk.category)?.en ?? tk.category).replace(/^\S+\s/, "");
+  const label = tk.kind === "lead" ? "Lead" : tk.kind === "onboard" ? "Registration" : (CATEGORIES.find((c) => c.id === tk.category)?.en ?? tk.category).replace(/^\S+\s/, "");
   const place = tk.branch || tk.tin || merchant.first_name || "";
   const name = `${ticketNo(tk.id)} · ${tk.kind === "lead" ? "" : tk.priority + " · "}${label} · ${place}`.slice(0, 128);
   const topic = await api.createForumTopic(gid, name, {
-    icon_color: tk.kind === "lead" ? TOPIC_COLOR.LEAD : TOPIC_COLOR[tk.priority],
+    icon_color: tk.kind !== "support" ? TOPIC_COLOR.LEAD : TOPIC_COLOR[tk.priority],
   });
   await db.update(tk.id, { topic_id: topic.message_thread_id });
   tk.topic_id = topic.message_thread_id;

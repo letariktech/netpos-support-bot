@@ -1,6 +1,7 @@
 import { Bot, Context, InlineKeyboard, Keyboard } from "grammy";
 import type { Db } from "./db";
 import { CATEGORIES, SECTORS, catLabel, prioLabel, t } from "./i18n";
+import { registerOnboarding } from "./onboard";
 import { openTicketTopic, refreshSummary, reopenTicket } from "./tickets";
 import type { Env, Lang, Priority, Session, User } from "./types";
 import { esc, isWorkingTime, ticketNo } from "./util";
@@ -32,6 +33,7 @@ const cancelKb = (lang: Lang) => new InlineKeyboard().text(t(lang, "btnCancel"),
 
 export function registerMerchant(bot: Bot, env: Env, db: Db) {
   const priv = bot.chatType("private");
+  const onboarding = registerOnboarding(bot, env, db);
 
   async function me(ctx: Context): Promise<User> {
     return db.upsertUser(ctx.from!.id, ctx.from!.first_name, ctx.from!.username);
@@ -74,23 +76,19 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     await showHome(ctx, u, true);
   });
 
-  bot.callbackQuery(/^role:(merchant|lead|shopper)$/, async (ctx) => {
+  bot.callbackQuery(/^role:(merchant|shopper)$/, async (ctx) => {
     const kind = ctx.match[1];
     const u = await me(ctx);
     await ctx.answerCallbackQuery();
     if (kind === "merchant") {
       await db.setKind(u.tg_id, "merchant");
       await showHome(ctx, { ...u, kind: "merchant" }, true);
-    } else if (kind === "shopper") {
+    } else {
       await db.setKind(u.tg_id, "shopper");
       await ctx.editMessageText(
         t(u.lang, "shopper", { phone: env.SUPPORT_PHONE, email: env.SUPPORT_EMAIL }),
         { parse_mode: "HTML", reply_markup: new InlineKeyboard().text(t(u.lang, "btnChangeRole"), "m:role") },
       );
-    } else {
-      await db.setKind(u.tg_id, "lead");
-      await db.saveSession(u.tg_id, { step: "lead_name", lead: {} });
-      await ctx.editMessageText(t(u.lang, "leadName"), { parse_mode: "HTML", reply_markup: cancelKb(u.lang) });
     }
   });
 
@@ -345,6 +343,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     const s = await db.session(u.tg_id);
     const text = ctx.message.text?.trim();
 
+    if (await onboarding.onMessage(ctx, u, s)) return;
     if (s.step === "tin") {
       const tin = (text ?? "").replace(/\s/g, "");
       if (!/^\d{10}$/.test(tin)) return void (await ctx.reply(t(u.lang, "badTin"), { reply_markup: cancelKb(u.lang) }));

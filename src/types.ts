@@ -27,6 +27,7 @@ export interface User {
   username: string | null;
   phone: string | null;
   tin: string | null;
+  verified?: number;
 }
 
 export interface Staff {
@@ -40,7 +41,7 @@ export interface Staff {
 export interface Ticket {
   id: number;
   merchant_id: number;
-  kind: "support" | "lead";
+  kind: "support" | "lead" | "onboard";
   tin: string | null;
   branch: string | null;
   category: string;
@@ -56,6 +57,7 @@ export interface Ticket {
   closed_at: string | null;
   sla_alert_level: number;
   rating: number | null;
+  note: string | null;
 }
 
 export interface Draft {
@@ -73,13 +75,32 @@ export interface LeadDraft {
   sector?: string;
 }
 
+/** Onboarding (new merchant registration) in progress */
+export interface OnboardDraft {
+  tin?: string;
+  source?: "etrade" | "manual"; // manual = eTrade not found / unavailable
+  etradeNote?: string; // why manual
+  name?: string;
+  manager?: string;
+  address?: string;
+  phones?: string[]; // eTrade phones (last 9 digits)
+  licenses?: { code: string; name: string }[];
+  dup?: boolean; // TIN already registered by another Telegram account
+  phone?: string; // the merchant's shared Telegram phone
+  verified?: boolean;
+}
+
 export interface Session {
   step?:
     | "tin"
     | "branch_new"
     | "desc"
     | "lead_name"
-    | "lead_phone";
+    | "lead_phone"
+    | "ob_tin"
+    | "ob_name"
+    | "ob_phone";
   draft?: Draft;
   lead?: LeadDraft;
+  ob?: OnboardDraft;
 }
