@@ -15,7 +15,7 @@ migrations_dir = "migrations"
 [vars]
 # Telegram user IDs (numbers, comma separated) of the people who can approve staff.
 # Send /myid to the bot to see your own ID.
-ADMIN_IDS = ""
+ADMIN_IDS = "1101574105"
 SUPPORT_PHONE = "+251 912 209 474"
 SUPPORT_EMAIL = "support@mposmaster.com"
 WEBSITE_URL = "https://mposmaster.com"
