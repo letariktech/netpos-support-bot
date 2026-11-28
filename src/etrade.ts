@@ -5,7 +5,9 @@ import type { Env } from "./types";
  * eTrade (etrade.gov.et) lookup. The API is the one the public license checker page uses; it is not an
  * official/published API, so parsing is deliberately tolerant and every failure falls back to manual checking.
  */
-const BASE = "https://etrade.gov.et/api";
+// eTrade's HTTPS certificate is rejected by Cloudflare (HTTP 526), so plain HTTP is the fallback.
+// The data is the same public record the license-checker page shows; staff still verify flagged cases.
+const BASES = ["https://etrade.gov.et/api", "http://etrade.gov.et/api"];
 const CACHE_DAYS = 7;
 const TIMEOUT_MS = 8000;
 
@@ -107,9 +109,21 @@ export function parseEtrade(data: unknown): Omit<EtradeResult, "status" | "raw">
   };
 }
 
-async function getJson(path: string): Promise<{ ok: true; data: unknown } | { ok: false; notFound: boolean; error: string }> {
+type Got = { ok: true; data: unknown } | { ok: false; notFound: boolean; error: string };
+
+async function getJson(path: string): Promise<Got> {
+  let last: Got = { ok: false, notFound: false, error: "no attempt" };
+  for (const base of BASES) {
+    last = await getOnce(base + path);
+    if (last.ok || last.notFound) return last;
+    last = { ...last, error: `${base.split(":")[0]}: ${last.error}` };
+  }
+  return last;
+}
+
+async function getOnce(url: string): Promise<Got> {
   try {
-    const r = await fetch(BASE + path, {
+    const r = await fetch(url, {
       headers: {
         Accept: "application/json, text/plain, */*",
         "User-Agent": "Mozilla/5.0 (NetPOS support bot)",
