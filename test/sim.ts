@@ -1,0 +1,145 @@
+import { makeBot } from "../src/index";
+import { runScheduled } from "../src/cron";
+import { makeD1 } from "./d1shim";
+
+const ADMIN = 1, STAFF = 2, MERCHANT = 10, GROUP = -100500;
+const D1 = makeD1();
+const env: any = { DB: D1, BOT_TOKEN: "TEST", WEBHOOK_SECRET: "s", ADMIN_IDS: String(ADMIN), SUPPORT_PHONE: "+251", SUPPORT_EMAIL: "x@y", WEBSITE_URL: "https://mposmaster.com" };
+
+const calls: { m: string; p: any }[] = [];
+const allCalls: { m: string; p: any }[] = [];
+let mid = 1000, topic = 50;
+function fake(method: string, p: any): any {
+  calls.push({ m: method, p });
+  allCalls.push({ m: method, p });
+  switch (method) {
+    case "createForumTopic": return { message_thread_id: ++topic, name: p.name, icon_color: p.icon_color };
+    case "sendMessage": return { message_id: ++mid, date: 0, chat: { id: p.chat_id, type: "private" }, text: p.text };
+    case "copyMessage": return { message_id: ++mid };
+    default: return true;
+  }
+}
+function wire(bot: any) {
+  bot.botInfo = { id: 999, is_bot: true, first_name: "NetPOS Support", username: "netpos_support_bot", can_join_groups: true, can_read_all_group_messages: true, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false };
+  bot.api.config.use(async (_prev: any, method: string, payload: any) => ({ ok: true, result: fake(method, payload) }));
+}
+const bot: any = makeBot(env); wire(bot);
+let uid = 1;
+const user = (id: number, name: string) => ({ id, is_bot: false, first_name: name, username: name.toLowerCase() });
+const priv = (id: number, name: string, extra: any) => ({ update_id: uid++, message: { message_id: uid + 5000, date: 0, chat: { id, type: "private", first_name: name }, from: user(id, name), ...extra } });
+const cmd = (id: number, name: string, c: string) => priv(id, name, { text: c, entities: [{ type: "bot_command", offset: 0, length: c.length }] });
+const cb = (id: number, name: string, data: string, chat: any = { id, type: "private" }) => ({ update_id: uid++, callback_query: { id: String(uid), from: user(id, name), chat_instance: "x", data, message: { message_id: 1, date: 0, chat, text: "x" } } });
+const grp = (from: number, name: string, extra: any) => ({ update_id: uid++, message: { message_id: uid + 7000, date: 0, chat: { id: GROUP, type: "supergroup", title: "Staff", is_forum: true }, from: user(from, name), ...extra } });
+const send = (u: any) => bot.handleUpdate(u);
+const last = (m: string) => [...calls].reverse().find((c) => c.m === m);
+const check = (cond: any, msg: string) => { console.log((cond ? "PASS " : "FAIL ") + msg); if (!cond) process.exitCode = 1; };
+
+await send(cmd(ADMIN, "Admin", "/staff"));
+check(/ሰራተኛ ነዎት/.test(last("sendMessage")!.p.text), "env admin auto-registered");
+await send(grp(ADMIN, "Admin", { text: "/setup", entities: [{ type: "bot_command", offset: 0, length: 6 }] }));
+check(D1.raw.prepare("SELECT value FROM settings WHERE key='staff_group_id'").get()?.value === String(GROUP), "/setup stores group id");
+
+await send(cmd(STAFF, "Abebe", "/staff"));
+await send(cb(STAFF, "Abebe", "s:req:L1"));
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === ADMIN && /ምዝገባ ጥያቄ/.test(c.p.text)), "staff request sent to admin");
+await send(cb(ADMIN, "Admin", "s:ok:2"));
+check((D1.raw.prepare("SELECT status FROM staff WHERE tg_id=2").get() as any).status === "active", "staff approved");
+
+// merchant ticket flow
+await send(cmd(MERCHANT, "Sara", "/start"));
+await send(cb(MERCHANT, "Sara", "lang:am"));
+await send(cb(MERCHANT, "Sara", "role:merchant"));
+await send(cb(MERCHANT, "Sara", "m:ticket"));
+await send(cb(MERCHANT, "Sara", "tk:cat:EIMS"));
+await send(priv(MERCHANT, "Sara", { text: "12345" }));
+check(/10 አሃዝ/.test(last("sendMessage")!.p.text), "bad TIN rejected");
+await send(priv(MERCHANT, "Sara", { text: "0109313768" }));
+await send(priv(MERCHANT, "Sara", { text: "Bole <Branch>" }));
+await send(cb(MERCHANT, "Sara", "tk:p:P1"));
+await send(priv(MERCHANT, "Sara", { text: "IRN አልመጣም" }));
+await send(priv(MERCHANT, "Sara", { photo: [{ file_id: "f", file_unique_id: "u", width: 1, height: 1 }], caption: "screenshot" }));
+calls.length = 0;
+await send(cb(MERCHANT, "Sara", "tk:send"));
+const topicCall = last("createForumTopic");
+check(topicCall && /NP-1001 · P1 · Receipt \/ EIMS \/ Tax · Bole <Branch>/.test(topicCall.p.name), "topic created: " + topicCall?.p.name);
+check(calls.filter((c) => c.m === "copyMessage" && c.p.chat_id === GROUP).length === 2, "both merchant messages copied into topic");
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && /&lt;Branch&gt;/.test(c.p.text)), "summary HTML-escaped");
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === MERCHANT && /NP-1001/.test(c.p.text)), "merchant gets ticket number");
+const tk = D1.raw.prepare("SELECT * FROM tickets WHERE id=1001").get() as any;
+check(tk.priority === "P1" && tk.queue === "L1" && tk.topic_id === topic, "ticket row ok");
+
+// staff replies in topic
+calls.length = 0;
+await send(grp(STAFF, "Abebe", { text: "እባክዎ app-ኡን እንደገና ያስጀምሩ", message_thread_id: tk.topic_id, is_topic_message: true }));
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === MERCHANT && /NetPOS ሰፖርት/.test(c.p.text)), "staff reply relayed to merchant");
+const t2 = D1.raw.prepare("SELECT * FROM tickets WHERE id=1001").get() as any;
+check(t2.status === "taken" && t2.assignee_id === STAFF && t2.first_response_at, "first reply auto-takes ticket");
+
+// internal note not relayed
+calls.length = 0;
+await send(grp(STAFF, "Abebe", { text: "// internal", message_thread_id: tk.topic_id, is_topic_message: true }));
+check(!calls.some((c) => c.p.chat_id === MERCHANT), "// note not relayed");
+
+// non-staff member in topic
+calls.length = 0;
+await send(grp(77, "Random", { text: "hi", message_thread_id: tk.topic_id, is_topic_message: true }));
+check(!calls.some((c) => c.p.chat_id === MERCHANT) && /አልተላከም/.test(last("sendMessage")!.p.text), "non-staff message blocked");
+
+// merchant follow-up relayed
+calls.length = 0;
+await send(priv(MERCHANT, "Sara", { text: "አሁን ሰራ" }));
+check(calls.some((c) => c.m === "copyMessage" && c.p.chat_id === GROUP && c.p.message_thread_id === tk.topic_id), "merchant follow-up copied to topic");
+
+// waiting + auto close
+await send(cb(STAFF, "Abebe", "t:wait:1001", { id: GROUP, type: "supergroup" }));
+D1.raw.exec("UPDATE tickets SET waiting_since = datetime('now','-49 hours') WHERE id=1001");
+calls.length = 0;
+const cronBot: any = null; void cronBot;
+// run cron with intercepted API: patch global fetch for grammy Api used in cron
+import("grammy");
+const { Api } = await import("grammy");
+const cronApi: any = new Api("TEST");
+cronApi.config.use(async (_p: any, method: string, payload: any) => ({ ok: true, result: fake(method, payload) }));
+await runScheduled(env, cronApi);
+check((D1.raw.prepare("SELECT status FROM tickets WHERE id=1001").get() as any).status === "closed", "auto-closed after 48h waiting");
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === MERCHANT && /48/.test(c.p.text)), "merchant told about auto-close");
+
+// reopen within 3 days
+calls.length = 0;
+await send(priv(MERCHANT, "Sara", { text: "ችግሩ ተመልሷል" }));
+check((D1.raw.prepare("SELECT status FROM tickets WHERE id=1001").get() as any).status !== "closed", "reopened on merchant message");
+
+await send(cb(STAFF, "Abebe", "t:esc:1001", { id: GROUP, type: "supergroup" }));
+await send(cb(STAFF, "Abebe", "t:to:1001:L2_EIMS", { id: GROUP, type: "supergroup" }));
+check((D1.raw.prepare("SELECT queue FROM tickets WHERE id=1001").get() as any).queue === "L2_EIMS", "escalated to L2_EIMS");
+// close + rating
+await send(cb(STAFF, "Abebe", "t:close:1001", { id: GROUP, type: "supergroup" }));
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === MERCHANT && JSON.parse(JSON.stringify(c.p.reply_markup ?? {})).inline_keyboard?.length === 5), "rating buttons sent");
+calls.length = 0;
+await send(cb(MERCHANT, "Sara", "r:1001:2"));
+check((D1.raw.prepare("SELECT rating FROM tickets WHERE id=1001").get() as any).rating === 2, "rating saved");
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === ADMIN && /ዝቅተኛ/.test(c.p.text)), "low rating alerts admin/lead");
+
+// SLA alert on an old unanswered ticket
+D1.raw.exec("INSERT INTO tickets (merchant_id, category, priority, queue, topic_id, created_at) VALUES (10,'HW','P3','L1',999, datetime('now','-7 days'))");
+calls.length = 0;
+await runScheduled(env, cronApi);
+check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === ADMIN && /SLA/.test(c.p.text)), "SLA alert sent (no leads → admins)");
+await runScheduled(env, cronApi);
+check((D1.raw.prepare("SELECT sla_alert_level FROM tickets WHERE id=1002").get() as any).sla_alert_level === 2, "second-level SLA alert");
+
+// lead flow
+calls.length = 0;
+await send(cmd(20, "Kebede", "/start"));
+await send(cb(20, "Kebede", "lang:en"));
+await send(cb(20, "Kebede", "role:lead"));
+await send(priv(20, "Kebede", { text: "Kebede Cafe" }));
+await send(priv(20, "Kebede", { contact: { phone_number: "+251911000000", first_name: "Kebede", user_id: 20 } }));
+await send(cb(20, "Kebede", "lead:sec:HOSP"));
+check(calls.some((c) => c.m === "createForumTopic" && /Lead/.test(c.p.name)), "lead creates sales topic");
+check((D1.raw.prepare("SELECT phone FROM users WHERE tg_id=20").get() as any).phone === "+251911000000", "lead phone stored");
+
+// no keyboard sent anywhere may contain an empty row
+const bad = allCalls.filter((c) => JSON.parse(JSON.stringify(c.p?.reply_markup ?? {})).inline_keyboard?.some((r: any[]) => r.length === 0));
+check(bad.length === 0, "no empty keyboard rows (" + bad.map((b) => b.m).join(",") + ")");
+console.log(process.exitCode ? "SOME TESTS FAILED" : "ALL PASSED");

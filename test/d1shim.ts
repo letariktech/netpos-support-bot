@@ -1,0 +1,17 @@
+// Minimal D1 shim over node:sqlite for local tests
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+
+class Stmt {
+  constructor(private db: DatabaseSync, private sql: string, private args: unknown[] = []) {}
+  bind(...a: unknown[]) { return new Stmt(this.db, this.sql, a); }
+  private p() { return this.db.prepare(this.sql); }
+  async first<T>() { return (this.p().get(...(this.args as any[])) ?? null) as T | null; }
+  async all<T>() { return { results: this.p().all(...(this.args as any[])) as T[] }; }
+  async run() { this.p().run(...(this.args as any[])); return { success: true }; }
+}
+export function makeD1(): any {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  return { prepare: (sql: string) => new Stmt(db, sql), raw: db };
+}

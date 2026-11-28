@@ -1,0 +1,25 @@
+name = "netpos-support-bot"
+main = "src/index.ts"
+compatibility_date = "2025-10-01"
+
+# SLA checks, auto-close and on-call alerts run every 5 minutes
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "netpos_support"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"   # from: wrangler d1 create netpos_support
+migrations_dir = "migrations"
+
+[vars]
+# Telegram user IDs (numbers, comma separated) of the people who can approve staff.
+# Send /myid to the bot to see your own ID.
+ADMIN_IDS = ""
+SUPPORT_PHONE = "+251 912 209 474"
+SUPPORT_EMAIL = "support@mposmaster.com"
+WEBSITE_URL = "https://mposmaster.com"
+
+# Secrets (never put them in this file — the repo is public):
+#   wrangler secret put BOT_TOKEN
+#   wrangler secret put WEBHOOK_SECRET
