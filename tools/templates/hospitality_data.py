@@ -248,18 +248,6 @@ INGREDIENTS = """
 ከሰል | Charcoal | Utilities | KG
 """
 
-# Recipes for the costing sheet: dish -> [(ingredient English name, qty per portion)]
-RECIPES = [
-    ("ሽሮ", "Shiro", [("Shiro Powder", 0.08), ("Cooking Oil", 0.03), ("Red Onion", 0.05), ("Garlic", 0.005), ("Tomato", 0.03), ("Injera", 2)]),
-    ("ጥብስ (የበሬ)", "Beef Tibs", [("Beef", 0.25), ("Niter Kibbeh (spiced butter)", 0.02), ("Red Onion", 0.06), ("Green Chili", 0.02), ("Tomato", 0.03), ("Injera", 2)]),
-    ("ዶሮ ወጥ", "Doro Wot", [("Whole Chicken", 0.25), ("Eggs", 1), ("Red Onion", 0.15), ("Berbere", 0.03), ("Niter Kibbeh (spiced butter)", 0.03), ("Injera", 2)]),
-    ("ክትፎ", "Kitfo", [("Beef", 0.25), ("Niter Kibbeh (spiced butter)", 0.04), ("Mitmita", 0.01), ("Ayib (cottage cheese)", 0.05), ("Kale / Collard Greens", 0.05)]),
-    ("ቢፍ በርገር", "Beef Burger", [("Beef", 0.15), ("Burger Bun", 1), ("Mozzarella Cheese", 0.02), ("Lettuce", 0.02), ("Tomato", 0.03), ("Potato", 0.2), ("Cooking Oil", 0.05)]),
-    ("ስፓጌቲ በሶስ", "Spaghetti Bolognese", [("Pasta", 0.12), ("Beef", 0.08), ("Tomato Sauce", 0.08), ("Red Onion", 0.03), ("Cooking Oil", 0.02)]),
-    ("ማኪያቶ", "Macchiato", [("Roasted Coffee Beans", 0.008), ("Milk", 0.12), ("Sugar", 0.01)]),
-    ("አቮካዶ ጁስ", "Avocado Juice", [("Avocado", 0.3), ("Sugar", 0.02), ("Milk", 0.05)]),
-]
-
 # Hotel items: "Amharic | English | Category | Station [| flags]"  (station here = department)
 HOTEL_ITEMS = """
 ስታንዳርድ ነጠላ ክፍል — መደበኛ ዋጋ (በምሽት) | Standard Single — Rack Rate (night) | Rooms | FO | S

@@ -7,7 +7,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.comments import Comment
 from openpyxl.utils import get_column_letter
-from hospitality_data import RESTAURANT_MENU, INGREDIENTS, RECIPES, HOTEL_ITEMS, ROOM_TYPES
+from hospitality_data import RESTAURANT_MENU, INGREDIENTS, HOTEL_ITEMS, ROOM_TYPES
 
 OUT = sys.argv[1]
 FN, AM = "Arial", "Nyala"
@@ -146,8 +146,7 @@ def restaurant():
         "## ይህ ፋይል ምን ይዟል?",
         f"1. 'Items' — {len(rows)} የተለመዱ የሜኑ ዕቃዎች (ቁርስ፣ የፆም፣ የስጋ፣ አሳ፣ ዶሮ፣ ግሪል፣ በርገር፣ ፒዛ፣ ፓስታ፣ ሾርባ፣ ተጨማሪዎች፣ ቡና፣ ጁስ፣ ለስላሳ፣ ቢራ፣ ወይን፣ መጠጥ፣ ዳቦና ኬክ)።",
         "2. 'ምድቦች' — በMPOS ውስጥ መጀመሪያ መፈጠር ያለባቸው ምድቦች፣ እና እያንዳንዱ ምድብ የሚዘጋጅበት ቦታ (ኩሽና፣ ባር፣ ቡና/ጁስ፣ ዳቦ ቤት)።",
-        f"3. 'ጥሬ ዕቃዎች' — {len([l for l in INGREDIENTS.strip().splitlines() if l.strip()])} የኩሽና ጥሬ ዕቃዎች፤ የግዢ ዋጋና ያለዎትን ብዛት ሲሞሉ የስቶክ ዋጋ ይሰላል፣ መቼ መግዛት እንዳለብዎት ያሳያል።",
-        "4. 'የምግብ ወጪ' — የአንድ ሳህን ምግብ ወጪ (COGS) ማስያ፤ የጥሬ ዕቃ ዋጋ ሲሞሉ የሚመከረውን የሽያጭ ዋጋና የምግብ ወጪ መቶኛ (food cost %) ያሳያል።",
+        f"3. 'ጥሬ ዕቃዎች' — {len([l for l in INGREDIENTS.strip().splitlines() if l.strip()])} የኩሽና ጥሬ ዕቃዎች፤ የግዢ ዋጋና ያለዎትን ብዛት ይሙሉ። ስቶክዎን በmposmaster ለመከታተል ከፈለጉ እነዚህንም ማስገባት ይችላሉ፤ ስሌቱን (የስቶክ ዋጋ፣ የምግብ ወጪ) mposmaster ይሰራዋል።",
         "",
         "## ደረጃዎች",
         "1. 'Items' ገጽ፦ የማይሸጡትን ረድፎች ይሰርዙ፤ የራስዎን ዕቃዎች ከታች ይጨምሩ (SKU የማይደገም መሆን አለበት)።",
@@ -159,14 +158,14 @@ def restaurant():
         "7. ወይም የተሞላውን ፋይል ለNetPOS የምዝገባ ባለሙያዎ በቦቱ ይላኩ፤ እኛ እናስገባልዎታለን።",
         "",
         "## የስቶክ አያያዝ",
-        "• የሚዘጋጁ ምግቦችና መጠጦች (ጥብስ፣ ማኪያቶ፣ ጁስ) 'Disabled' ናቸው — ስቶካቸው አይቆጠርም፤ ወጪያቸውን በ'የምግብ ወጪ' ገጽ ይቆጣጠሩ።",
+        "• የሚዘጋጁ ምግቦችና መጠጦች (ጥብስ፣ ማኪያቶ፣ ጁስ) 'Disabled' ናቸው — ስቶካቸው አይቆጠርም።",
         "• የታሸጉ መጠጦች (ለስላሳ፣ ውሃ፣ የጠርሙስ ቢራና ወይን፣ የጠርሙስ ውስኪ) 'Enabled' ናቸው — እያንዳንዱ ሽያጭ ከስቶክ ይቀንሳል፤ መጠጥ የጠፋበትን ያሳያል።",
-        "• በመለኪያ (shot) የሚሸጥ ውስኪ ስቶኩ አይቆጠርም፤ የጠርሙስ ብዛት በ'ጥሬ ዕቃዎች' ገጽ ቢከታተሉ ይመከራል።",
+        "• በመለኪያ (shot) የሚሸጥ ውስኪ ስቶኩ አይቆጠርም።",
         "",
         "## የአምዶቹ ቀለም",
         "• ሰማያዊ ርዕስ (A–H)፦ አሁን ያለው MPOS Import የሚቀበላቸው።",
         "• ግራጫ ርዕስ (I–Q)፦ Import ገና አይቀበላቸውም፤ ታክስና ኤክሳይስ ዕቃዎቹ ከገቡ በኋላ በእጅ ይስተካከላሉ። 'Station' የትኛው ትዕዛዝ ወዴት (ኩሽና/ባር) እንደሚሄድ ለማቀድ ነው።",
-        "• ቢጫ ህዋስ፦ እርስዎ መሙላት ያለብዎት። ሰማያዊ ጽሑፍ፦ መቀየር የሚችሉት ግምት (ለምሳሌ የምግብ ወጪ ዒላማ 33%)።",
+        "• ቢጫ ህዋስ፦ እርስዎ መሙላት ያለብዎት። ",
         "",
         "## ምሳሌ (የተሞላ ረድፍ)",
         "RST-02021 | ሽሮ | Shiro | Fasting | 180 | (ባዶ) | (ባዶ) | (ባዶ) | VAT 15% | 0 | Physical item | Disabled | PCS | Goods | | | Kitchen",
@@ -183,133 +182,25 @@ def restaurant():
     # ---------- Ingredients ----------
     ing = [[x.strip() for x in l.split("|")] for l in INGREDIENTS.strip().splitlines() if l.strip()]
     ws = wb.create_sheet("ጥሬ ዕቃዎች")
-    cols = [("SKU", None, 10), ("Item Name", "የጥሬ ዕቃ ስም", 26), ("Description", "የእንግሊዝኛ ስም (የምግብ ወጪ ገጹ በዚህ ስም ይፈልጋል)", 30),
-            ("Category", "ምድብ", 16), ("Unit", "መለኪያ", 8), ("Purchase Price per Unit (ETB)", "የአንድ መለኪያ የግዢ ዋጋ", 16),
-            ("Quantity on Hand", "ያለ ብዛት", 12), ("Reorder Level", "መቼ ይገዛ (ዝቅተኛ ብዛት)", 13), ("Stock Value (ETB)", "የስቶክ ዋጋ", 15),
-            ("Status", "ሁኔታ", 14)]
-    header(ws, cols, fills=[GREEN] * 10)
+    cols = [("SKU", None, 10), ("Item Name", "የጥሬ ዕቃ ስም", 26), ("Description", "የእንግሊዝኛ ስም", 30),
+            ("Category", "ምድብ", 16), ("Unit", "መለኪያ", 8), ("Purchase Price (ETB)", "የአንድ መለኪያ የግዢ ዋጋ", 16),
+            ("Quantity", "ያለ ብዛት", 12)]
+    header(ws, cols, fills=[GREEN] * 7)
     for r, (am, en, cat, unit) in enumerate(ing, 2):
-        vals = [f"ING-{r - 1:03d}", am, en, cat, unit, None, None, None, f"=IFERROR(F{r}*G{r},0)",
-                f'=IF(OR(G{r}="",H{r}=""),"",IF(G{r}<=H{r},"ይግዙ / Reorder","በቂ / OK"))']
-        for j, v in enumerate(vals, 1):
+        for j, v in enumerate([f"ING-{r - 1:03d}", am, en, cat, unit, None, None], 1):
             c = ws.cell(row=r, column=j, value=v)
             c.border = BD
             c.font = Font(name=AM if j == 2 else FN, size=10)
-            if j in (6, 7, 8):
+            if j in (6, 7):
                 c.fill = YELLOW
-            if j in (6, 9):
-                c.number_format = '#,##0.00;(#,##0.00);"-"'
-            if j in (7, 8):
-                c.number_format = '#,##0.###'
+            if j == 6:
+                c.number_format = "#,##0.00"
     last = len(ing) + 1
-    ws.cell(row=last + 1, column=8, value="ጠቅላላ").font = Font(name=AM, bold=True, size=10)
-    c = ws.cell(row=last + 1, column=9, value=f"=SUM(I2:I{last})")
-    c.font = Font(name=FN, bold=True, size=10)
-    c.number_format = '#,##0.00;(#,##0.00);"-"'
     ws.freeze_panes = "C2"
     dv_list(ws, f"E2:E{last + 100}", sorted(UNITS))
-    ING_LAST = last + 100  # lookups cover rows the user adds
 
-    # ---------- Recipe costing ----------
-    rc = wb.create_sheet("የምግብ ወጪ")
-    rc.sheet_view.showGridLines = False
-    widths = [34, 12, 9, 16, 16, 4, 30, 14, 14, 14, 14, 12]
-    for j, w in enumerate(widths, 1):
-        rc.column_dimensions[get_column_letter(j)].width = w
-    rc["A1"] = "የምግብ ወጪ ማስያ (Recipe Costing / COGS)"
-    rc["A1"].font = Font(name=AM, bold=True, size=14, color="1F4E79")
-    rc["A2"] = "የጥሬ ዕቃ ዋጋዎች ከ'ጥሬ ዕቃዎች' ገጽ በራሳቸው ይመጣሉ። ብዛቱ በአንድ ሳህን (portion) ነው፤ በኩሽናዎ ልክ ያስተካክሉ። ሰማያዊ ቁጥሮችን መቀየር ይችላሉ።"
-    rc["A2"].font = Font(name=AM, size=10, italic=True)
-    rc["A4"], rc["B4"] = "የምግብ ወጪ ዒላማ (Target food cost %)", 0.33
-    rc["A5"], rc["B5"] = "VAT", 0.15
-    for a in ("A4", "A5"):
-        rc[a].font = Font(name=AM, size=10, bold=True)
-    for b in ("B4", "B5"):
-        rc[b].font = INPUT_FONT
-        rc[b].number_format = "0.0%"
-        rc[b].fill = LIGHT
-        rc[b].border = BD
-    rc["C4"] = "← ሬስቶራንቶች በአብዛኛው 28%–35% ያደርጉታል"
-    rc["C4"].font = Font(name=AM, size=9, italic=True, color="7F7F7F")
-
-    # summary table (right side)
-    sum_cols = ["ምግብ / Dish", "ወጪ (ብር)", "የሚመከር ዋጋ (ያለ VAT)", "የሚመከር ዋጋ (ከVAT ጋር)", "የሜኑ ዋጋ (ያለ VAT)", "Food cost %"]
-    for j, t in enumerate(sum_cols, 7):
-        c = rc.cell(row=4, column=j, value=t)
-        c.font = Font(name=AM, bold=True, color="FFFFFF", size=10)
-        c.fill = BLUE
-        c.alignment = Alignment(wrap_text=True, horizontal="center", vertical="center")
-        c.border = BD
-    rc.row_dimensions[4].height = 32
-
-    row = 8
-    summary_row = 5
-    for am, en, parts in RECIPES:
-        rc.cell(row=row, column=1, value=f"{am} — {en}").font = Font(name=AM, bold=True, size=11, color="FFFFFF")
-        for j in range(1, 6):
-            rc.cell(row=row, column=j).fill = BLUE
-        row += 1
-        for j, t in enumerate(["ጥሬ ዕቃ (Ingredient)", "ብዛት", "መለኪያ", "የመለኪያ ዋጋ", "ወጪ"], 1):
-            c = rc.cell(row=row, column=j, value=t)
-            c.font = Font(name=AM, bold=True, size=10)
-            c.fill = LIGHT
-            c.border = BD
-        row += 1
-        first = row
-        for name, qty in parts:
-            rc.cell(row=row, column=1, value=name)
-            rc.cell(row=row, column=2, value=qty)
-            rc.cell(row=row, column=3, value=f"=IFERROR(INDEX('ጥሬ ዕቃዎች'!$E$2:$E${ING_LAST},MATCH(A{row},'ጥሬ ዕቃዎች'!$C$2:$C${ING_LAST},0)),\"?\")")
-            rc.cell(row=row, column=4, value=f"=IFERROR(INDEX('ጥሬ ዕቃዎች'!$F$2:$F${ING_LAST},MATCH(A{row},'ጥሬ ዕቃዎች'!$C$2:$C${ING_LAST},0)),0)")
-            rc.cell(row=row, column=5, value=f"=B{row}*D{row}")
-            for j in range(1, 6):
-                c = rc.cell(row=row, column=j)
-                c.border = BD
-                c.font = INPUT_FONT if j in (1, 2) else Font(name=FN, size=10, color="008000" if j in (3, 4) else "000000")
-            rc.cell(row=row, column=2).number_format = "0.000"
-            rc.cell(row=row, column=4).number_format = '#,##0.00;(#,##0.00);"-"'
-            rc.cell(row=row, column=5).number_format = '#,##0.00;(#,##0.00);"-"'
-            row += 1
-        # two blank lines for extra ingredients
-        for _ in range(2):
-            rc.cell(row=row, column=3, value=f"=IF(A{row}=\"\",\"\",IFERROR(INDEX('ጥሬ ዕቃዎች'!$E$2:$E${ING_LAST},MATCH(A{row},'ጥሬ ዕቃዎች'!$C$2:$C${ING_LAST},0)),\"?\"))")
-            rc.cell(row=row, column=4, value=f"=IF(A{row}=\"\",0,IFERROR(INDEX('ጥሬ ዕቃዎች'!$F$2:$F${ING_LAST},MATCH(A{row},'ጥሬ ዕቃዎች'!$C$2:$C${ING_LAST},0)),0))")
-            rc.cell(row=row, column=5, value=f"=IF(A{row}=\"\",0,B{row}*D{row})")
-            for j in range(1, 6):
-                c = rc.cell(row=row, column=j)
-                c.border = BD
-                c.font = INPUT_FONT if j in (1, 2) else Font(name=FN, size=10)
-            rc.cell(row=row, column=4).number_format = '#,##0.00;(#,##0.00);"-"'
-            rc.cell(row=row, column=5).number_format = '#,##0.00;(#,##0.00);"-"'
-            row += 1
-        lastp = row - 1
-        lines = [("የአንድ ሳህን ወጪ (Plate cost)", f"=SUM(E{first}:E{lastp})"),
-                 ("የሚመከር ዋጋ — ያለ VAT", f"=IF($B$4>0,E{row}/$B$4,0)"),
-                 ("የሚመከር ዋጋ — ከVAT ጋር", f"=E{row + 1}*(1+$B$5)"),
-                 ("የሜኑ ዋጋዎ — ያለ VAT (ይሙሉ)", None),
-                 ("ትክክለኛ የምግብ ወጪ %", f"=IF(E{row + 3}>0,E{row}/E{row + 3},\"\")")]
-        cost_row = row
-        for k, (label, f) in enumerate(lines):
-            rc.cell(row=row, column=4, value=label).font = Font(name=AM, bold=True, size=10)
-            c = rc.cell(row=row, column=5, value=f)
-            c.border = BD
-            c.font = Font(name=FN, bold=True, size=10)
-            c.number_format = "0.0%" if k == 4 else '#,##0.00;(#,##0.00);"-"'
-            if f is None:
-                c.fill = YELLOW
-            row += 1
-        # summary line
-        refs = [f"=A{first - 2}", f"=E{cost_row}", f"=E{cost_row + 1}", f"=E{cost_row + 2}", f"=E{cost_row + 3}", f"=E{cost_row + 4}"]
-        for j, v in enumerate(refs, 7):
-            c = rc.cell(row=summary_row, column=j, value=v)
-            c.border = BD
-            c.font = Font(name=AM if j == 7 else FN, size=10)
-            c.number_format = "0.0%" if j == 12 else '#,##0.00;(#,##0.00);"-"'
-        summary_row += 1
-        row += 2
-    rc.freeze_panes = "A7"
-    wb.save(f"{OUT}/NetPOS_Restaurant_Cafe_Bar_Items_Template.xlsx")
-    print("restaurant", len(rows), "items,", len(ing), "ingredients,", len(RECIPES), "recipes")
+    wb.save(f"{OUT}/NetPOS_Restaurant_Cafe_Bar_Items_v3.xlsx")
+    print("restaurant", len(rows), "items,", len(ing), "ingredients")
 
 
 # ============================== HOTEL ==============================
@@ -325,19 +216,17 @@ def hotel():
         "## ይህ ፋይል ምን ይዟል?",
         f"1. 'Items' — {len(rows)} የሆቴል አገልግሎቶችና ዕቃዎች፦ የክፍል አይነቶች በዋጋ ዓይነት (መደበኛ፣ የድርጅት፣ የሳምንት መጨረሻ፣ የረጅም ቆይታ)፣ ተጨማሪ ክፍያዎች፣ ቦርድ፣ ስብሰባና ዝግጅት፣ እጥበት፣ ትራንስፖርት፣ ስፓና ጂም፣ ቢዝነስ ሴንተር፣ ሚኒባርና የእንግዳ ዕቃዎች።",
         "2. 'ምድቦች' — በMPOS ውስጥ መጀመሪያ የሚፈጠሩ ምድቦችና የሚመለከተው ክፍል (department)።",
-        "3. 'ክፍሎች' — የሆቴልዎ ክፍሎች ዝርዝር (ቁጥር፣ ፎቅ፣ አይነት፣ አልጋ)፤ ከታች በአይነት ይቆጠራሉ።",
-        "4. 'የዋጋ ማስያ' — የክፍል መሰረታዊ ዋጋ ሲሞሉ የድርጅት፣ የሳምንት መጨረሻና የረጅም ቆይታ ዋጋዎችን እና ከservice charge እና VAT ጋር ያለውን የመጨረሻ ዋጋ ያሰላል።",
+        "3. 'ክፍሎች' — የሆቴልዎ ክፍሎች ዝርዝር (ቁጥር፣ ፎቅ፣ አይነት፣ አልጋ)፤ ክፍሎቹን በmposmaster ሲያዘጋጁ ይጠቅማል።",
         "",
         "## ደረጃዎች",
-        "1. 'ክፍሎች' ገጽ፦ የሆቴልዎን ክፍሎች ይሙሉ፤ አይነቱን ከዝርዝሩ ይምረጡ። ይህ ስንት አይነት ክፍል እንዳለዎት ያሳያል።",
-        "2. 'የዋጋ ማስያ' ገጽ፦ ለእያንዳንዱ የክፍል አይነት መሰረታዊ ዋጋ (ቢጫ) ይሙሉ፤ ቅናሾችንና service charge መቶኛን (ሰማያዊ) ያስተካክሉ።",
-        "3. 'Items' ገጽ፦ የሌሉዎትን የክፍል አይነቶችና አገልግሎቶች ይሰርዙ፤ ዋጋዎቹን ከ'የዋጋ ማስያ' ወስደው በ'Sale Price' ይሙሉ (ያለ VAT)።",
-        "4. ሚኒባርና የእንግዳ ዕቃዎች ስቶክ ይቆጠራል (Enabled)፤ ያለዎትን ብዛት ይሙሉ።",
-        "5. 'ምድቦች' ገጽ ላይ ያሉትን ምድቦች በMPOS ውስጥ በተመሳሳይ ስም ይፍጠሩ።",
-        "6. 'Items' ገጹን እንደ CSV UTF-8 አስቀምጠው በMPOS Inventory → Import Items ያስገቡ፤ ወይም ፋይሉን ለNetPOS የምዝገባ ባለሙያዎ ይላኩ።",
+        "1. 'ክፍሎች' ገጽ፦ የሆቴልዎን ክፍሎች ይሙሉ፤ አይነቱን ከዝርዝሩ ይምረጡ።",
+        "2. 'Items' ገጽ፦ የሌሉዎትን የክፍል አይነቶችና አገልግሎቶች ይሰርዙ፤ ዋጋዎቹን በ'Sale Price' ይሙሉ። VAT እና service charge በmposmaster ይሰላሉ።",
+        "3. ሚኒባርና የእንግዳ ዕቃዎች ስቶክ ይቆጠራል (Enabled)፤ ያለዎትን ብዛት ይሙሉ።",
+        "4. 'ምድቦች' ገጽ ላይ ያሉትን ምድቦች በMPOS ውስጥ በተመሳሳይ ስም ይፍጠሩ።",
+        "5. 'Items' ገጹን እንደ CSV UTF-8 አስቀምጠው በMPOS Inventory → Import Items ያስገቡ፤ ወይም ፋይሉን ለNetPOS የምዝገባ ባለሙያዎ ይላኩ።",
         "",
         "## ሆቴልዎ ሬስቶራንት፣ ካፌ ወይም ባር አለው?",
-        "• የምግብና የመጠጥ ሜኑ በዚህ ፋይል ውስጥ የለም፤ ለዚያ የ'ሬስቶራንት፣ ካፌና ባር' template ይጠቀሙ (ሜኑ፣ ጥሬ ዕቃና የምግብ ወጪ ማስያ ይዟል)። ሰራተኛችን በቦቱ ይልክልዎታል።",
+        "• የምግብና የመጠጥ ሜኑ በዚህ ፋይል ውስጥ የለም፤ ለዚያ የ'ሬስቶራንት፣ ካፌና ባር' template ይጠቀሙ (ሜኑና ጥሬ ዕቃዎች ይዟል)። ሰራተኛችን በቦቱ ይልክልዎታል።",
         "• ሬስቶራንቱና ሆቴሉ በአንድ ስቶር ወይም በተለያየ ስቶር/ብራንች መሆን እንዳለባቸው ከምዝገባ ባለሙያው ጋር ይወስኑ (ለሪፖርትና ለEIMS ደረሰኝ ይጠቅማል)።",
         "",
         "## የዋጋ ዓይነቶች ለምን በተለያየ ረድፍ?",
@@ -346,11 +235,11 @@ def hotel():
         "",
         "## የአምዶቹ ቀለም",
         "• ሰማያዊ ርዕስ (A–H)፦ አሁን ያለው MPOS Import የሚቀበላቸው። ግራጫ ርዕስ (I–Q)፦ Import ገና አይቀበላቸውም፤ በእጅ ይስተካከላሉ።",
-        "• ቢጫ ህዋስ፦ እርስዎ መሙላት ያለብዎት። ሰማያዊ ቁጥር፦ መቀየር የሚችሉት ግምት።",
+        "• ቢጫ ህዋስ፦ እርስዎ መሙላት ያለብዎት።",
         "",
         "## ስለ ታክስ — ማረጋገጫ ያስፈልጋል",
         "• ሁሉም አገልግሎቶች VAT 15% ተደርገዋል። በNetPOS L2 EIMS/ታክስ ባለሙያ መረጋገጥ አለበት።",
-        "• 'የዋጋ ማስያ' VAT በservice charge ላይም እንደሚሰላ ገምቷል (ዋጋ × (1 + service charge) × (1 + VAT))። ሆቴልዎ የሚሰራበት መንገድ ከዚህ የተለየ ከሆነ L2 ባለሙያው ያስተካክልልዎታል።",
+        "• የservice charge አያያዝ (VAT በላዩ ላይ ይሰላል ወይ) በmposmaster ቅንብር ውስጥ ከL2 ባለሙያ ጋር ይወሰናል።",
         "• የቱሪስት ወይም የውጭ ምንዛሪ ክፍያ፣ እና ቅድመ ክፍያ (deposit) በEIMS ደረሰኝ ላይ ልዩ አያያዝ ሊኖራቸው ይችላል፤ L2 ባለሙያ ያግዝዎታል።",
         "• ሚኒባር ቢራና ወይን፦ ኤክሳይስ በአብዛኛው በአምራች/አስመጪ ደረጃ ይከፈላል፤ 0 ተደርጓል።",
     ])
@@ -378,77 +267,7 @@ def hotel():
     dv_list(ws, f"D2:D{last}", ["Single", "Double", "Queen", "King", "Twin", "Triple"])
     dv_list(ws, f"G2:G{last}", ["Available", "Out of Order", "Renovation"])
     ws.freeze_panes = "A2"
-    # summary to the right
-    ws["J1"], ws["K1"] = "የክፍል አይነት", "ብዛት"
-    for a in ("J1", "K1"):
-        ws[a].font = Font(name=AM, bold=True, color="FFFFFF", size=10)
-        ws[a].fill = BLUE
-        ws[a].border = BD
-    ws.column_dimensions["J"].width = 20
-    ws.column_dimensions["K"].width = 9
-    for i, t in enumerate(ROOM_TYPES, 2):
-        ws.cell(row=i, column=10, value=t).font = Font(name=FN, size=10)
-        ws.cell(row=i, column=11, value=f"=COUNTIF($C$2:$C${last},J{i})").font = Font(name=FN, size=10)
-    tr = len(ROOM_TYPES) + 2
-    ws.cell(row=tr, column=10, value="ጠቅላላ ክፍሎች").font = Font(name=AM, bold=True, size=10)
-    ws.cell(row=tr, column=11, value=f"=SUM(K2:K{tr - 1})").font = Font(name=FN, bold=True, size=10)
-    ws.cell(row=tr + 1, column=10, value="አይነት ያልተመረጠላቸው").font = Font(name=AM, size=10, italic=True)
-    ws.cell(row=tr + 1, column=11, value=f'=COUNTIFS($A$2:$A${last},"<>",$C$2:$C${last},"")').font = Font(name=FN, size=10)
-    ws.cell(row=tr + 3, column=10, value="ናሙናው 3 ፎቅ × 11 ክፍል (33) ነው፤ እንደ ሆቴልዎ ይጨምሩ ወይም ይሰርዙ።").font = Font(name=AM, size=9, italic=True)
-
-    # ---------- Rate calculator ----------
-    rc = wb.create_sheet("የዋጋ ማስያ")
-    rc.sheet_view.showGridLines = False
-    rc["A1"] = "የክፍል ዋጋ ማስያ (Room Rate Calculator)"
-    rc["A1"].font = Font(name=AM, bold=True, size=14, color="1F4E79")
-    rc["A2"] = "መሰረታዊ ዋጋውን (ያለ service charge እና VAT) በቢጫ ይሙሉ፤ ሰማያዊ መቶኛዎችን መቀየር ይችላሉ። 'Items' ላይ የሚሞላው 'ያለ VAT' ያለው ዋጋ ነው።"
-    rc["A2"].font = Font(name=AM, size=10, italic=True)
-    inputs = [("የድርጅት ቅናሽ (Corporate discount)", 0.15), ("የሳምንት መጨረሻ ቅናሽ (Weekend discount)", 0.10),
-              ("የረጅም ቆይታ ቅናሽ (7+ ምሽት)", 0.20), ("Service charge", 0.10), ("VAT", 0.15)]
-    for i, (label, v) in enumerate(inputs, 4):
-        rc.cell(row=i, column=1, value=label).font = Font(name=AM, bold=True, size=10)
-        c = rc.cell(row=i, column=2, value=v)
-        c.font = INPUT_FONT
-        c.number_format = "0.0%"
-        c.fill = LIGHT
-        c.border = BD
-    rc["C7"] = "← service charge ካላስከፈሉ 0% ያድርጉ"
-    rc["C7"].font = Font(name=AM, size=9, italic=True, color="7F7F7F")
-    hdr = ["የክፍል አይነት", "መደበኛ (Rack) — መሰረታዊ", "የድርጅት", "የሳምንት መጨረሻ", "የረጅም ቆይታ",
-           "መደበኛ — ከSC ጋር (ያለ VAT)", "መደበኛ — የመጨረሻ (ከVAT ጋር)", "የድርጅት — የመጨረሻ", "የሳምንት መጨረሻ — የመጨረሻ", "የረጅም ቆይታ — የመጨረሻ"]
-    widths = [20, 16, 14, 14, 14, 18, 18, 16, 18, 16]
-    for j, (t, w) in enumerate(zip(hdr, widths), 1):
-        c = rc.cell(row=10, column=j, value=t)
-        c.font = Font(name=AM, bold=True, color="FFFFFF", size=10)
-        c.fill = BLUE if j <= 5 else GREEN
-        c.alignment = Alignment(wrap_text=True, horizontal="center", vertical="center")
-        c.border = BD
-        rc.column_dimensions[get_column_letter(j)].width = w
-    rc.row_dimensions[10].height = 44
-    rc.column_dimensions["A"].width = 34
-    for i, t in enumerate(ROOM_TYPES, 11):
-        f = {
-            1: t,
-            2: None,
-            3: f"=B{i}*(1-$B$4)",
-            4: f"=B{i}*(1-$B$5)",
-            5: f"=B{i}*(1-$B$6)",
-            6: f"=B{i}*(1+$B$7)",
-            7: f"=B{i}*(1+$B$7)*(1+$B$8)",
-            8: f"=C{i}*(1+$B$7)*(1+$B$8)",
-            9: f"=D{i}*(1+$B$7)*(1+$B$8)",
-            10: f"=E{i}*(1+$B$7)*(1+$B$8)",
-        }
-        for j in range(1, 11):
-            c = rc.cell(row=i, column=j, value=f[j])
-            c.border = BD
-            c.font = Font(name=FN, size=10)
-            if j > 1:
-                c.number_format = '#,##0.00;(#,##0.00);"-"'
-            if j == 2:
-                c.fill = YELLOW
-    rc.freeze_panes = "A11"
-    wb.save(f"{OUT}/NetPOS_HTL_Hotel_Items_Template_v2.xlsx")
+    wb.save(f"{OUT}/NetPOS_Hotel_Items_v3.xlsx")
     print("hotel", len(rows), "items")
 
 
