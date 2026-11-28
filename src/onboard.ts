@@ -284,10 +284,10 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
 
   async function sendTemplate(ctx: Context, u: User, fam: Family) {
     const famName = u.lang === "am" ? fam.am : fam.en;
-    const file = TEMPLATE_FILE[fam.template];
+    const file = TEMPLATE_FILE[fam.id];
     if (!file) return void (await ctx.reply(t(u.lang, "obTemplateSoon", { family: famName })));
     const caption = t(u.lang, "obTemplate", { family: esc(famName) });
-    const key = `tpl_file_id_${fam.template}`;
+    const key = `tpl_file_id_F${fam.id}`;
     const cached = await db.setting(key);
     try {
       if (cached) {

@@ -213,7 +213,8 @@ calls.length = 0;
 await send(cb(OB3, "Hana", "ob:fam:4"));
 const t3 = D1.raw.prepare("SELECT * FROM tickets WHERE kind='onboard' AND merchant_id=?").get(OB3) as any;
 check(t3 && t3.branch === "Hana Boutique" && /eTrade አልመለሰም/.test(t3.note), "manual onboarding ticket created");
-check(calls.some((c) => c.m === "sendMessage" && /በዝግጅት/.test(c.p.text ?? "")), "no template yet → told staff will send");
+check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === OB3), "fashion template sent");
+check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22, "a template for every sector family");
 
 // self-migration on an empty database
 const fresh = makeD1(false);
