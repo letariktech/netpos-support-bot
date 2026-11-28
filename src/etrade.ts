@@ -177,7 +177,8 @@ export async function lookupTin(env: Env, tin: string, useCache = true): Promise
   }
 
   if (!parsed.name && !parsed.licenses.length && !parsed.licenseNos.length) {
-    return { status: "notfound", phones: [], licenses: [], licenseNos: [], error: "no business data" };
+    // keep what eTrade sent so staff (/etrade) can see why nothing was read
+    return { status: "notfound", phones: [], licenses: [], licenseNos: [], error: "no business data", raw: JSON.stringify(main.data).slice(0, 4000) };
   }
   const raw = JSON.stringify(combined);
   await env.DB.prepare(

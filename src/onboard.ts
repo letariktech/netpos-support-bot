@@ -103,7 +103,15 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
       `አድራሻ: ${esc(r.address ?? "—")}`,
     ];
     await ctx.reply(lines.join("\n"), { parse_mode: "HTML" });
-    if (r.raw) await ctx.reply(`<pre>${esc(JSON.stringify(JSON.parse(r.raw), null, 1).slice(0, 3800))}</pre>`, { parse_mode: "HTML" });
+    if (r.raw) {
+      let pretty = r.raw;
+      try {
+        pretty = JSON.stringify(JSON.parse(r.raw), null, 1);
+      } catch {
+        /* truncated: show as is */
+      }
+      await ctx.reply(`<pre>${esc(pretty.slice(0, 3800))}</pre>`, { parse_mode: "HTML" });
+    }
   });
 
   async function askPhone(ctx: Context, u: User, s: Session) {
