@@ -29,6 +29,16 @@ export function makeBot(env: Env): Bot {
   // otherwise Telegram gets a 500 and keeps re-sending the same update.
   bot.use(async (ctx, next) => {
     try {
+      // remember the last update, shown on the Worker's page for troubleshooting
+      const m = ctx.message ?? ctx.callbackQuery?.message;
+      const info = [
+        new Date().toISOString(),
+        Object.keys(ctx.update).filter((k) => k !== "update_id").join(","),
+        `chat=${m?.chat.type ?? "-"}${m?.chat.type === "supergroup" ? (m.chat.is_forum ? "(topics on)" : "(topics OFF)") : ""}`,
+        `from=${ctx.from?.id ?? "-"}`,
+        `text=${(ctx.message?.text ?? ctx.callbackQuery?.data ?? "").slice(0, 40)}`,
+      ].join(" | ");
+      await db.setSetting("last_update", info).catch(() => {});
       await next();
     } catch (err) {
       const kind = Object.keys(ctx.update).filter((k) => k !== "update_id").join(",");
@@ -88,7 +98,12 @@ export default {
     await ensureSchema(env);
     if (request.method === "GET" && url.pathname === "/") {
       try {
-        return new Response(`NetPOS Support Bot is running.\n${await ensureWebhook(env, url.origin)}`);
+        const db = new Db(env);
+        const last = (await db.setting("last_update")) ?? "none yet";
+        const group = (await db.setting("staff_group_id")) ?? "not set (/setup not done)";
+        return new Response(
+          `NetPOS Support Bot is running.\n${await ensureWebhook(env, url.origin)}\nLast update received: ${last}\nStaff group: ${group}`,
+        );
       } catch (e) {
         return new Response("Bot token rejected by Telegram: " + String(e), { status: 500 });
       }
