@@ -31,8 +31,9 @@ async function webhookSecret(env: Env): Promise<string> {
 async function ensureWebhook(env: Env, origin: string): Promise<string> {
   const bot = new Bot(env.BOT_TOKEN);
   const url = origin + "/";
-  const info = await bot.api.getWebhookInfo();
-  if (info.url === url) return "Webhook OK";
+  const me = await bot.api.getMe();
+  const before = await bot.api.getWebhookInfo();
+  // Always re-set: the secret is derived from the token, so a changed token needs a fresh webhook
   await bot.api.setWebhook(url, {
     secret_token: await webhookSecret(env),
     allowed_updates: ["message", "callback_query"],
@@ -43,7 +44,16 @@ async function ensureWebhook(env: Env, origin: string): Promise<string> {
     { command: "myid", description: "የTelegram ID / My Telegram ID" },
     { command: "staff", description: "የሰራተኛ ምዝገባ / Staff registration" },
   ]);
-  return "Webhook connected";
+  const lines = [
+    `Bot: @${me.username}`,
+    `Webhook: connected to ${url}`,
+    `Pending updates: ${before.pending_update_count}`,
+  ];
+  if (before.last_error_message) {
+    const when = before.last_error_date ? new Date(before.last_error_date * 1000).toISOString() : "";
+    lines.push(`Last Telegram error (before this fix): ${before.last_error_message} ${when}`);
+  }
+  return lines.join("\n");
 }
 
 export default {
@@ -53,7 +63,7 @@ export default {
     await ensureSchema(env);
     if (request.method === "GET" && url.pathname === "/") {
       try {
-        return new Response(`NetPOS Support Bot is running. ${await ensureWebhook(env, url.origin)}.`);
+        return new Response(`NetPOS Support Bot is running.\n${await ensureWebhook(env, url.origin)}`);
       } catch (e) {
         return new Response("Bot token rejected by Telegram: " + String(e), { status: 500 });
       }
