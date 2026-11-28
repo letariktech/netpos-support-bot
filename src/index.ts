@@ -2,6 +2,7 @@ import { Bot, webhookCallback } from "grammy";
 import { runScheduled } from "./cron";
 import { Db } from "./db";
 import { registerMerchant } from "./merchant";
+import { ensureSchema } from "./schema";
 import { registerStaff } from "./staff";
 import type { Env } from "./types";
 
@@ -49,6 +50,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (!env.BOT_TOKEN) return new Response("BOT_TOKEN secret is missing.", { status: 500 });
+    await ensureSchema(env);
     if (request.method === "GET" && url.pathname === "/") {
       try {
         return new Response(`NetPOS Support Bot is running. ${await ensureWebhook(env, url.origin)}.`);
@@ -67,6 +69,6 @@ export default {
   },
 
   async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(runScheduled(env));
+    ctx.waitUntil(ensureSchema(env).then(() => runScheduled(env)));
   },
 };

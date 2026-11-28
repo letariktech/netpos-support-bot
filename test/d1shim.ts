@@ -10,8 +10,12 @@ class Stmt {
   async all<T>() { return { results: this.p().all(...(this.args as any[])) as T[] }; }
   async run() { this.p().run(...(this.args as any[])); return { success: true }; }
 }
-export function makeD1(): any {
+export function makeD1(migrate = true): any {
   const db = new DatabaseSync(":memory:");
-  db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
-  return { prepare: (sql: string) => new Stmt(db, sql), raw: db };
+  if (migrate) db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  return {
+    prepare: (sql: string) => new Stmt(db, sql),
+    batch: async (stmts: Stmt[]) => { for (const st of stmts) await st.run(); return []; },
+    raw: db,
+  };
 }

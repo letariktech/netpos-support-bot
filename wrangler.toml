@@ -9,7 +9,7 @@ crons = ["*/5 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "netpos_support"
-database_id = "6c54881e-d92d-442e-b10c-1fba36c0c97a"
+# no database_id: Cloudflare creates the database in this account on first deploy, and the bot creates its tables on first start
 migrations_dir = "migrations"
 
 [vars]

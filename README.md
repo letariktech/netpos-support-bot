@@ -9,7 +9,7 @@ Telegram support bot for NetPOS (mposmaster.com) merchants and cashiers. Runs on
 
 ## ማስጀመሪያ ደረጃዎች (Setup)
 
-D1 database (`netpos_support`) ቀድሞ ተፈጥሮ schema-ው ተጭኗል፤ `database_id` በ`wrangler.toml` ውስጥ አለ።
+D1 database (`netpos_support`) በመጀመሪያው deploy በራሱ ይፈጠራል፤ ቦቱ ሲነሳ ሰንጠረዦቹን ራሱ ይፈጥራል። ምንም የmigration ትዕዛዝ አያስፈልግም።
 
 ### 1. Deploy — ከGitHub (የሚመከር)
 Cloudflare dashboard → **Workers & Pages → Create → Import a repository** → ይህን repo ይምረጡ → Deploy።

@@ -1,6 +1,7 @@
 import { makeBot } from "../src/index";
 import { runScheduled } from "../src/cron";
 import { makeD1 } from "./d1shim";
+import { ensureSchema } from "../src/schema";
 
 const ADMIN = 1, STAFF = 2, MERCHANT = 10, GROUP = -100500;
 const D1 = makeD1();
@@ -138,6 +139,14 @@ await send(priv(20, "Kebede", { contact: { phone_number: "+251911000000", first_
 await send(cb(20, "Kebede", "lead:sec:HOSP"));
 check(calls.some((c) => c.m === "createForumTopic" && /Lead/.test(c.p.name)), "lead creates sales topic");
 check((D1.raw.prepare("SELECT phone FROM users WHERE tg_id=20").get() as any).phone === "+251911000000", "lead phone stored");
+
+// self-migration on an empty database
+const fresh = makeD1(false);
+await ensureSchema({ DB: fresh } as any);
+const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
+check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
+fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
+check((fresh.raw.prepare("SELECT max(id) AS m FROM tickets").get() as any).m === 1001, "ticket numbering starts at 1001 after self-migration");
 
 // no keyboard sent anywhere may contain an empty row
 const bad = allCalls.filter((c) => JSON.parse(JSON.stringify(c.p?.reply_markup ?? {})).inline_keyboard?.some((r: any[]) => r.length === 0));
