@@ -18,15 +18,49 @@ export function makeBot(env: Env): Bot {
 
 let cached: { token: string; handler: (req: Request) => Promise<Response> } | null = null;
 
+/** Webhook secret: WEBHOOK_SECRET if set, otherwise derived from the bot token (so only BOT_TOKEN is required) */
+async function webhookSecret(env: Env): Promise<string> {
+  if (env.WEBHOOK_SECRET) return env.WEBHOOK_SECRET;
+  const data = new TextEncoder().encode("netpos-webhook:" + env.BOT_TOKEN);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
+}
+
+/** Points Telegram at this Worker if it isn't already (runs when someone opens the Worker URL) */
+async function ensureWebhook(env: Env, origin: string): Promise<string> {
+  const bot = new Bot(env.BOT_TOKEN);
+  const url = origin + "/";
+  const info = await bot.api.getWebhookInfo();
+  if (info.url === url) return "Webhook OK";
+  await bot.api.setWebhook(url, {
+    secret_token: await webhookSecret(env),
+    allowed_updates: ["message", "callback_query"],
+    drop_pending_updates: false,
+  });
+  await bot.api.setMyCommands([
+    { command: "start", description: "ጀምር / Start" },
+    { command: "myid", description: "የTelegram ID / My Telegram ID" },
+    { command: "staff", description: "የሰራተኛ ምዝገባ / Staff registration" },
+  ]);
+  return "Webhook connected";
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/") return new Response("NetPOS Support Bot is running.");
+    if (!env.BOT_TOKEN) return new Response("BOT_TOKEN secret is missing.", { status: 500 });
+    if (request.method === "GET" && url.pathname === "/") {
+      try {
+        return new Response(`NetPOS Support Bot is running. ${await ensureWebhook(env, url.origin)}.`);
+      } catch (e) {
+        return new Response("Bot token rejected by Telegram: " + String(e), { status: 500 });
+      }
+    }
     if (request.method !== "POST") return new Response("Not found", { status: 404 });
     if (!cached || cached.token !== env.BOT_TOKEN) {
       cached = {
         token: env.BOT_TOKEN,
-        handler: webhookCallback(makeBot(env), "cloudflare-mod", { secretToken: env.WEBHOOK_SECRET }),
+        handler: webhookCallback(makeBot(env), "cloudflare-mod", { secretToken: await webhookSecret(env) }),
       };
     }
     return cached.handler(request);

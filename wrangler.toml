@@ -9,7 +9,7 @@ crons = ["*/5 * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "netpos_support"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"   # from: wrangler d1 create netpos_support
+database_id = "6c54881e-d92d-442e-b10c-1fba36c0c97a"
 migrations_dir = "migrations"
 
 [vars]
@@ -20,6 +20,8 @@ SUPPORT_PHONE = "+251 912 209 474"
 SUPPORT_EMAIL = "support@mposmaster.com"
 WEBSITE_URL = "https://mposmaster.com"
 
-# Secrets (never put them in this file — the repo is public):
-#   wrangler secret put BOT_TOKEN
-#   wrangler secret put WEBHOOK_SECRET
+# Secret (never put it in this file — the repo is public):
+#   BOT_TOKEN  — Cloudflare dashboard → Worker → Settings → Variables and Secrets → Add (type: Secret)
+#   or: npx wrangler secret put BOT_TOKEN
+# The webhook secret is derived from BOT_TOKEN automatically (set WEBHOOK_SECRET only to override).
+# After deploying, open the Worker URL once in a browser: it connects the Telegram webhook itself.

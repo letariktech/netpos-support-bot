@@ -9,54 +9,30 @@ Telegram support bot for NetPOS (mposmaster.com) merchants and cashiers. Runs on
 
 ## ማስጀመሪያ ደረጃዎች (Setup)
 
-የሚያስፈልግ፦ Node.js 20+ እና የCloudflare አካውንት።
+D1 database (`netpos_support`) ቀድሞ ተፈጥሮ schema-ው ተጭኗል፤ `database_id` በ`wrangler.toml` ውስጥ አለ።
 
-### 1. ኮዱን እና ጥቅሎቹን ያዘጋጁ
-```bash
-git clone https://github.com/letariktech/netpos-support-bot
-cd netpos-support-bot
-npm install
-npx wrangler login
-```
+### 1. Deploy — ከGitHub (የሚመከር)
+Cloudflare dashboard → **Workers & Pages → Create → Import a repository** → ይህን repo ይምረጡ → Deploy።
+Cloudflare `wrangler.toml`ን ያነባል፤ D1 እና የ5-ደቂቃው cron በራሳቸው ይገናኛሉ። ከዚያ በኋላ ወደ repo የሚገባ እያንዳንዱ ለውጥ በራሱ deploy ይሆናል።
 
-### 2. Database (D1) ይፍጠሩ
-```bash
-npx wrangler d1 create netpos_support
-```
-የሚሰጥዎትን `database_id` በ`wrangler.toml` ውስጥ `REPLACE_WITH_D1_DATABASE_ID` ባለበት ይተኩ። ከዚያ፦
-```bash
-npm run db:migrate
-```
+(በኮምፒውተር ከሆነ፦ `npm install && npx wrangler login && npm run deploy`)
 
-### 3. ሚስጥሮችን (secrets) ያስገቡ — በፋይል ውስጥ ፈጽሞ አይጻፉ፤ repo-ው public ነው
-```bash
-npx wrangler secret put BOT_TOKEN        # ከ@BotFather የተሰጠው token
-npx wrangler secret put WEBHOOK_SECRET   # ማንኛውም ረጅም የዘፈቀደ ጽሑፍ፣ ለምሳሌ፦ openssl rand -hex 32
-```
+### 2. BOT_TOKEN ያስገቡ — በፋይል ውስጥ ፈጽሞ አይጻፉ፤ repo-ው public ነው
+Worker → **Settings → Variables and Secrets → Add** → Type: **Secret**፣ Name: `BOT_TOKEN`፣ Value: ከ@BotFather የተሰጠው token።
+(ወይም፦ `npx wrangler secret put BOT_TOKEN`)
 
-### 4. የAdmin ID ያስገቡ
-`wrangler.toml` ውስጥ `ADMIN_IDS = ""` ላይ የእርስዎን Telegram ID ያስገቡ (ብዙ ከሆኑ በኮማ ይለዩ)። ID-ዎን ለማወቅ ቦቱ ከተጫነ በኋላ `/myid` ይላኩለት፤ እስከዚያው @userinfobot መጠቀም ይችላሉ።
+### 3. የAdmin ID
+`wrangler.toml` ውስጥ `ADMIN_IDS` ላይ የእርስዎ Telegram ID ይግባ (ብዙ ከሆኑ በኮማ)። ID-ዎን @userinfobot ይነግርዎታል፤ ቦቱ ከሰራ በኋላ `/myid` ይጠቀሙ።
 
-### 5. Deploy
-```bash
-npm run deploy
-```
-የWorker አድራሻዎ ይታያል፤ ለምሳሌ `https://netpos-support-bot.<account>.workers.dev`።
+### 4. Webhook — በራሱ ይገናኛል
+የWorker አድራሻውን (ለምሳሌ `https://netpos-support-bot.<account>.workers.dev`) በbrowser አንድ ጊዜ ይክፈቱ። "Webhook connected" ካለ ቦቱ ዝግጁ ነው። የwebhook ሚስጥሩ ከBOT_TOKEN በራሱ ይፈጠራል።
 
-### 6. Webhook ያገናኙ (በsecret)
-```bash
-curl "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
-  -d "url=https://netpos-support-bot.<account>.workers.dev/" \
-  -d "secret_token=<WEBHOOK_SECRET>" \
-  -d 'allowed_updates=["message","callback_query"]'
-```
-
-### 7. የሰፖርት group
+### 5. የሰፖርት group
 1. Group Settings → **Topics** ያብሩ።
 2. ቦቱን **admin** ያድርጉት፤ "Manage topics" እና "Pin messages" ፈቃዶችን ይስጡት።
 3. በgroup ውስጥ `/setup` ይጻፉ (Admin ወይም Team Lead)።
 
-### 8. ሰራተኞች
+### 6. ሰራተኞች
 - እያንዳንዱ ሰራተኛ ቦቱን በግል ከፍቶ `/staff` ይጽፋል፣ ሚናውን ይመርጣል።
 - Admin (ወይም ለL1/L2/Sales ጥያቄዎች Team Lead) በአንድ ቁልፍ ያጸድቃል።
 - ሰራተኞች የሰፖርት group-ኡን ይቀላቀላሉ።
@@ -98,4 +74,4 @@ npm run dev           # local worker
 | `src/i18n.ts` | Amharic / English texts, categories, sectors, roles |
 | `migrations/` | D1 schema |
 
-**Security:** the bot token and webhook secret live only in Cloudflare secrets. Every webhook request must carry Telegram's `X-Telegram-Bot-Api-Secret-Token`. Staff actions are checked against the `staff` table; only registered staff can reply to merchants.
+**Security:** the bot token lives only in Cloudflare secrets; the webhook secret is derived from it (or set `WEBHOOK_SECRET` to override). Every webhook request must carry Telegram's `X-Telegram-Bot-Api-Secret-Token`. Staff actions are checked against the `staff` table; only registered staff can reply to merchants.

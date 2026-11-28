@@ -1,7 +1,8 @@
 export interface Env {
   DB: D1Database;
   BOT_TOKEN: string;
-  WEBHOOK_SECRET: string;
+  /** optional; derived from BOT_TOKEN when not set */
+  WEBHOOK_SECRET?: string;
   ADMIN_IDS: string;
   SUPPORT_PHONE: string;
   SUPPORT_EMAIL: string;
