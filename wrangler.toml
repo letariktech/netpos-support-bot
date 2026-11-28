@@ -1,6 +1,8 @@
 name = "netpos-support-bot"
 main = "src/index.ts"
 compatibility_date = "2025-10-01"
+# Keep variables added in the Cloudflare dashboard when a new version deploys
+keep_vars = true
 
 # SLA checks, auto-close and on-call alerts run every 5 minutes
 [triggers]
