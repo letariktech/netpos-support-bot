@@ -3,6 +3,10 @@ import { adminIds, nowDb } from "./util";
 
 export class Db {
   constructor(private env: Env) {}
+  /** direct access for modules with their own tables (hypercare) */
+  get raw() {
+    return this.env.DB;
+  }
   private get d() {
     return this.env.DB;
   }

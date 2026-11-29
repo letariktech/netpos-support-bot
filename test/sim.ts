@@ -369,6 +369,13 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   await send(cmd(604, "Plain", "/start"));
   check(/ቋንቋ|Language/i.test(last("sendMessage")!.p.text), "normal /start unaffected");
   check(((await call("api/staff", ADMIN)).data as any).oncall.current === 501, "on-call set from the app");
+  const liveT = D1.raw.prepare("SELECT * FROM tickets WHERE kind='onboard' ORDER BY id LIMIT 1").get() as any;
+  const gl1 = (await call(`api/ticket/${liveT.id}`, ADMIN, { action: "golive" })).data as any;
+  check(gl1.hypercare?.id, "🚀 from the app starts hypercare (even on a closed ticket)");
+  const hl = (await call("api/hypercare", ADMIN)).data as any;
+  check(hl.items.some((h: any) => h.id === gl1.hypercare.id && h.day === 0 && h.status === "active"), "hypercare list in the app");
+  await call(`api/hypercare/${gl1.hypercare.id}`, ADMIN, { action: "cancel" });
+  check((D1.raw.prepare("SELECT status FROM hypercare WHERE id=?").get(gl1.hypercare.id) as any).status === "cancelled", "hypercare cancelled from the app");
 }
 
 // ---------- tidy chats ----------
@@ -436,6 +443,68 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check(calls.some((c) => c.m === "deleteMessage" && c.p.chat_id === GROUP) && !(D1.raw.prepare("SELECT 1 FROM cleanup").get()), "cron deletes due messages");
 }
 
+// ---------- Hypercare (Stage 4) ----------
+{
+  const { runHypercare, hcDay } = await import("../src/hypercare");
+  const { Db } = await import("../src/db");
+  const hdb = new Db(env);
+  const H = 45;
+  const htk = D1.raw.prepare("SELECT * FROM tickets WHERE merchant_id=? AND topic_id IS NOT NULL ORDER BY id DESC").get(H) as any;
+  calls.length = 0;
+  const gl = grp(STAFF, "Abebe", { text: "/golive", entities: [{ type: "bot_command", offset: 0, length: 7 }], message_thread_id: htk.topic_id, is_topic_message: true });
+  await send(gl);
+  const hc = D1.raw.prepare("SELECT * FROM hypercare WHERE merchant_id=?").get(H) as any;
+  check(hc && hc.status === "active" && hc.branch === htk.branch, "/golive starts hypercare for the ticket's branch");
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === H && /ላይቭ ወጥቷል/.test(c.p.text)), "merchant congratulated");
+  check(calls.some((c) => c.m === "deleteMessage" && c.p.message_id === gl.message.message_id), "/golive command removed");
+  await send(grp(STAFF, "Abebe", { text: "/golive", entities: [{ type: "bot_command", offset: 0, length: 7 }], message_thread_id: htk.topic_id, is_topic_message: true }));
+  check((D1.raw.prepare("SELECT COUNT(*) n FROM hypercare WHERE merchant_id=?").get(H) as any).n === 1, "no duplicate hypercare for the same branch");
+  // day 1, 09:00 Addis → nothing; 10:05 → check-in
+  const golive = Date.parse("2026-12-01T08:00:00Z");
+  D1.raw.prepare("UPDATE hypercare SET golive_at = '2026-12-01 08:00:00' WHERE id = ?").run(hc.id);
+  check(hcDay("2026-12-01 08:00:00", Date.parse("2026-12-02T07:05:00Z")) === 1, "day counting in Addis days");
+  calls.length = 0;
+  await runHypercare(cronApi, hdb, Date.parse("2026-12-02T06:00:00Z")); // 09:00 Addis
+  check(!calls.some((c) => c.p.chat_id === H), "no check-in before 10:00");
+  await runHypercare(cronApi, hdb, Date.parse("2026-12-02T07:05:00Z")); // 10:05 Addis
+  const ci = calls.find((c) => c.m === "sendMessage" && c.p.chat_id === H);
+  check(ci && /አንድ ቀን/.test(ci.p.text) && ci.p.reply_markup.inline_keyboard.flat().some((b: any) => b.callback_data === `hc:bad:${hc.id}:1`), "day-1 check-in sent with 👍/🤔/🔴");
+  calls.length = 0;
+  await runHypercare(cronApi, hdb, Date.parse("2026-12-02T07:10:00Z"));
+  check(!calls.some((c) => c.p.chat_id === H), "check-in not repeated");
+  await send(cb(H, "Meron", `hc:ok:${hc.id}:1`));
+  check((D1.raw.prepare("SELECT answer FROM hypercare_checkins WHERE hypercare_id=?").get(hc.id) as any)?.answer === "ok", "👍 answer recorded");
+  // day 3: problem → P2 ticket for L2 registration
+  await runHypercare(cronApi, hdb, Date.parse("2026-12-04T08:00:00Z"));
+  calls.length = 0;
+  await send(cb(H, "Meron", `hc:bad:${hc.id}:3`));
+  const ht = D1.raw.prepare("SELECT * FROM tickets WHERE merchant_id=? ORDER BY id DESC").get(H) as any;
+  check(ht.priority === "P2" && ht.queue === "L2_ONBOARD" && /Hypercare ቀን/.test(ht.note) && /ችግር አለ/.test(ht.note), "🔴 opens a P2 hypercare ticket for L2");
+  check(calls.some((c) => c.m === "createForumTopic"), "…with its own topic");
+  const hc2 = D1.raw.prepare("SELECT * FROM hypercare WHERE id=?").get(hc.id) as any;
+  check(hc2.problems === 1 && hc2.last_problem_at, "problem counted, clean-days restarted");
+  // a normal ticket while in hypercare is tagged and gets priority
+  await send(cb(H, "Meron", "m:cancel"));
+  await send(cb(H, "Meron", "m:ticket"));
+  await send(cb(H, "Meron", "tk:cat:STOCK"));
+  await send(cb(H, "Meron", "tk:tinok"));
+  await send(cb(H, "Meron", "tk:br:0"));
+  await send(cb(H, "Meron", "tk:p:P3"));
+  await send(priv(H, "Meron", { text: "ዕቃ አይታይም" }));
+  await send(cb(H, "Meron", "tk:send"));
+  const nt = D1.raw.prepare("SELECT * FROM tickets WHERE merchant_id=? ORDER BY id DESC").get(H) as any;
+  check(/Hypercare ቀን/.test(nt.note ?? "") && nt.priority === "P2", "ticket during hypercare is tagged and raised to P2");
+  // ending: day 31 but a problem 2 days ago → extended; problem 8 days ago → done
+  D1.raw.prepare("UPDATE hypercare SET golive_at = datetime('now','-31 days'), last_problem_at = datetime('now','-2 days'), checkins='1,3,7,30' WHERE id = ?").run(hc.id);
+  await runHypercare(cronApi, hdb, Date.now());
+  check((D1.raw.prepare("SELECT status FROM hypercare WHERE id=?").get(hc.id) as any).status === "active", "a recent problem extends hypercare past 30 days");
+  D1.raw.prepare("UPDATE hypercare SET last_problem_at = datetime('now','-8 days') WHERE id = ?").run(hc.id);
+  calls.length = 0;
+  await runHypercare(cronApi, hdb, Date.now());
+  check((D1.raw.prepare("SELECT status FROM hypercare WHERE id=?").get(hc.id) as any).status === "done" && calls.some((c) => c.p.chat_id === H && /ተጠናቋል/.test(c.p.text)), "30+ days and 7 clean days → done, merchant told");
+  void golive;
+}
+
 // parsing a real eTrade record shape (2026-11-29, photo removed)
 {
   const { parseEtrade } = await import("../src/etrade");
@@ -455,7 +524,7 @@ await ensureSchema({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
 check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
-check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "6", "schema version 6");
+check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "7", "schema version 7");
 // upgrade from a v1 database
 const v1 = makeD1(false);
 v1.raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));

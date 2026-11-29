@@ -3,6 +3,7 @@ import type { Db } from "./db";
 import { CATEGORIES, SECTORS, catLabel, prioLabel, t } from "./i18n";
 import { cbMsg, flush, rememberMenu, track } from "./cleanup";
 import { registerFaq } from "./faq";
+import { activeHypercare, markHypercareProblem } from "./hypercare";
 import { registerOnboarding } from "./onboard";
 import { openTicketTopic, refreshSummary, reopenTicket } from "./tickets";
 import type { Env, Lang, Priority, Session, User } from "./types";
@@ -272,14 +273,17 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     await ctx.answerCallbackQuery();
     await endFlow(ctx, u); // the wizard's questions and typed answers go; the problem description stays
     const cat = CATEGORIES.find((c) => c.id === d.category);
+    // a merchant in hypercare gets priority handling: tag the ticket and restart the problem-free count
+    const hc = await activeHypercare(db, u.tg_id);
+    const hcNote = hc ? await markHypercareProblem(db, hc) : null;
     const tk = await db.createTicket({
       merchant_id: u.tg_id,
       tin: d.tin ?? null,
       branch: d.branch ?? null,
       category: d.category,
-      priority: d.priority ?? "P3",
+      priority: hc && (d.priority ?? "P3") === "P3" ? "P2" : (d.priority ?? "P3"),
       queue: d.queue ?? cat?.queue ?? "L1",
-      note: d.faq ? `❓ ፈጣን መፍትሄ ተሞክሯል፦ ${d.faq}` : null,
+      note: [hcNote, d.faq ? `❓ ፈጣን መፍትሄ ተሞክሯል፦ ${d.faq}` : null].filter(Boolean).join("\n") || null,
     });
     await db.event(tk.id, u.tg_id, "created", d.preview?.slice(0, 200));
     let ok = false;

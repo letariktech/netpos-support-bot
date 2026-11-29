@@ -18,7 +18,7 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px so
 .top{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 4px}
 .top b{font-size:17px}.who{color:var(--hint);font-size:13px}
 nav{display:flex;gap:4px;padding:6px 12px 10px}
-nav button{flex:1;border:0;background:var(--bg2);color:var(--fg);padding:9px 4px;border-radius:10px;font:inherit;font-weight:600}
+nav button{flex:1;border:0;background:var(--bg2);color:var(--fg);padding:9px 2px;border-radius:10px;font:inherit;font-weight:600;font-size:14px;white-space:nowrap}
 nav button.on{background:var(--btn);color:var(--btnfg)}
 main{padding:12px 12px 40px;max-width:760px;margin:0 auto}
 .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
@@ -64,6 +64,7 @@ input[type=search]{flex:1 1 100%}
   <nav>
     <button data-tab="dash" class="on">ዳሽቦርድ</button>
     <button data-tab="tickets">ቲኬቶች</button>
+    <button data-tab="hc">🚀 Hypercare</button>
     <button data-tab="staff">ሰራተኞች</button>
   </nav>
 </header>
@@ -106,7 +107,7 @@ document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
   tab = b.dataset.tab; render();
 });
-function render() { ({ dash, tickets, staff })[tab]().catch(showErr); }
+function render() { ({ dash, tickets, hc, staff })[tab]().catch(showErr); }
 function showErr(e) {
   const m = String(e.message || e);
   $("#main").innerHTML = '<div class="err">' + esc(m === "unauthorized" ? "ይህን ገጽ ከቦቱ ውስጥ (/admin) ይክፈቱት።" : m === "forbidden" ? "ይህ ገጽ ለAdmin እና ለTeam Lead ብቻ ነው።" : m) + "</div>";
@@ -130,7 +131,7 @@ async function dash() {
       kpi(open, "ክፍት ቲኬቶች") + kpi(d.sla_breached, "SLA ያለፉ (ያልተመለሱ)", d.sla_breached > 0) +
       kpi(d.today_created + " / " + d.today_closed, "ዛሬ፦ የተከፈቱ / የተዘጉ") + kpi(d.week_created + " / " + d.week_closed, "7 ቀን፦ የተከፈቱ / የተዘጉ") +
       kpi(frt, "አማካይ የመጀመሪያ ምላሽ (7 ቀን)") + kpi(d.avg_rating ? "⭐ " + d.avg_rating : "—", "ደረጃ (30 ቀን፣ " + d.ratings + " ግምገማ)") +
-      kpi(d.onboarding_open, "ክፍት ምዝገባዎች") + kpi(d.faq_opened ? Math.round(d.faq_solved / d.faq_opened * 100) + "%" : "—", "ፈጣን መፍትሄ የፈታው (30 ቀን)") +
+      kpi(d.onboarding_open, "ክፍት ምዝገባዎች") + kpi(d.hypercare_active, "🚀 በHypercare ያሉ ብራንቾች") + kpi(d.faq_opened ? Math.round(d.faq_solved / d.faq_opened * 100) + "%" : "—", "ፈጣን መፍትሄ የፈታው (30 ቀን)") + kpi(d.staff_active, "ንቁ ሰራተኞች") +
     "</div>" +
     "<h3>ክፍት ቲኬቶች በቡድን</h3><div class='card bars'>" + bars(d.byQueue, (k) => ROLES[k] || k) + "</div>" +
     "<h3>በአስቸኳይነት</h3><div class='card bars'>" + bars(d.byPrio, (k) => ({ P1: "🔴 P1", P2: "🟠 P2", P3: "🟢 P3" }[k] || k)) + "</div>" +
@@ -166,7 +167,7 @@ function ticketRow(t) {
     (late ? ' <span class="pill p1">SLA አልፏል</span>' : "") + '</span><span><span class="pill ' + t.priority.toLowerCase() + '">' + t.priority + '</span> <span class="pill st-' + t.status + '">' + (STATUS[t.status] || t.status) + "</span></span></div>" +
     '<div class="sub">' + esc(ROLES[t.queue] || t.queue) + " · " + esc(t.merchant || "—") + (t.branch ? " · " + esc(t.branch) : "") + " · " + when(t.created_at) + (t.assignee ? " · 👤 " + esc(t.assignee) : "") + "</div></div>";
 }
-const EVENT = { created: "ተከፈተ", taken: "ተያዘ", waiting: "ነጋዴውን እየጠበቅን", escalated: "ተላለፈ", closed: "ተዘጋ", reopened: "እንደገና ተከፈተ", rated: "ደረጃ ተሰጠ", sla_alert: "SLA ማስጠንቀቂያ", oncall_alert: "ለተረኛ ተላከ", template_sent: "Template ተላከ", note: "ማስታወሻ" };
+const EVENT = { golive: "🚀 ላይቭ ወጣ (Hypercare)", hypercare_checkin: "Hypercare check-in", hypercare_end: "Hypercare አበቃ", created: "ተከፈተ", taken: "ተያዘ", waiting: "ነጋዴውን እየጠበቅን", escalated: "ተላለፈ", closed: "ተዘጋ", reopened: "እንደገና ተከፈተ", rated: "ደረጃ ተሰጠ", sla_alert: "SLA ማስጠንቀቂያ", oncall_alert: "ለተረኛ ተላከ", template_sent: "Template ተላከ", note: "ማስታወሻ" };
 async function openTicket(id) {
   const d = await api("ticket/" + id);
   const t = d.ticket, m = d.merchant || {};
@@ -180,12 +181,18 @@ async function openTicket(id) {
       "<dt>ተከፈተ</dt><dd>" + when(t.created_at) + "</dd><dt>መጀመሪያ መልስ</dt><dd>" + when(t.first_response_at) + "</dd>" +
       (t.rating ? "<dt>ደረጃ</dt><dd>" + "⭐".repeat(t.rating) + "</dd>" : "") + "</dl>" +
     (t.note ? '<div class="note">' + esc(t.note) + "</div>" : "") +
+    (d.hypercare ? '<p><span class="pill p3">🚀 በHypercare — ቀን ' + dayOf(d.hypercare.golive_at) + "</span></p>"
+      : '<div class="actions"><button class="btn green" id="bLive">🚀 ብራንቹ ላይቭ ወጥቷል (Hypercare ጀምር)</button></div>') +
     (closed ? "" :
       '<div class="actions"><select id="esc">' + d.queues.map((q) => '<option value="' + q.id + '"' + (q.id === t.queue ? " selected" : "") + ">" + esc(q.label) + "</option>").join("") +
       '</select><button class="btn" id="bEsc">⬆️ አስተላልፍ</button><button class="btn red" id="bClose">✅ ዝጋ</button></div>') +
     "<h3>ታሪክ</h3><ul class='timeline'>" + d.events.map((e) =>
       "<li><span class='t'>" + when(e.created_at) + (e.actor ? " · " + esc(e.actor) : "") + "</span><br>" + esc(EVENT[e.event] || e.event) + (e.detail ? " — " + esc(ROLES[e.detail] || e.detail) : "") + "</li>").join("") + "</ul>";
   $("#sheet").classList.add("on");
+  if ($("#bLive")) $("#bLive").onclick = async () => {
+    if (!(await confirmBox((t.branch || "ብራንቹ") + " ላይቭ ወጥቷል? ቦቱ ለ30 ቀን ነጋዴውን ይከታተላል።"))) return;
+    await act("ticket/" + t.id, { action: "golive" }); openTicket(t.id);
+  };
   if (!closed) {
     $("#bEsc").onclick = async () => {
       const role = $("#esc").value;
@@ -202,6 +209,37 @@ function closeSheet() { $("#sheet").classList.remove("on"); render(); }
 $("#sheet").onclick = (e) => { if (e.target.id === "sheet") closeSheet(); };
 async function act(path, body) {
   try { await api(path, { body }); haptic(); } catch (e) { toast(e.message); throw e; }
+}
+
+// ---------------- hypercare ----------------
+const dayOf = (s) => Math.floor((Date.now() + 3 * 3600000) / 86400000) - Math.floor((Date.parse(s.replace(" ", "T") + "Z") + 3 * 3600000) / 86400000);
+const ANS = { ok: "👍", q: "🤔", bad: "🔴" };
+async function hc() {
+  const d = await api("hypercare");
+  const active = d.items.filter((h) => h.status === "active");
+  const ended = d.items.filter((h) => h.status !== "active");
+  const dots = (h) => d.checkinDays.map((day) => {
+    const a = (h.answers || "").split(",").map((x) => x.split(":")).find((x) => Number(x[0]) === day);
+    const sent = (h.checkins || "").split(",").map(Number).includes(day);
+    return '<span class="pill" title="ቀን ' + day + '">' + day + " " + (a ? ANS[a[1]] : sent ? "⏳" : "·") + "</span>";
+  }).join(" ");
+  const row = (h) =>
+    '<div class="item"><div class="l1"><span><b>' + esc(h.branch || h.merchant || "—") + "</b>" + (h.branch && h.merchant ? ' <span class="muted">· ' + esc(h.merchant) + "</span>" : "") + "</span>" +
+    (h.status === "active" ? '<span class="pill ' + (h.extended ? "p2" : "p3") + '">ቀን ' + h.day + "/" + d.minDays + (h.extended ? " · ተራዝሟል" : "") + "</span>" : '<span class="pill st-closed">' + (h.status === "done" ? "✅ ተጠናቋል" : "✖️ ተሰርዟል") + "</span>") + "</div>" +
+    '<div class="sub">ላይቭ፦ ' + when(h.golive_at) + (h.started_by_name ? " · " + esc(h.started_by_name) : "") + " · ችግሮች፦ " + h.problems +
+      (h.cleanDays != null && h.status === "active" ? " · ከመጨረሻው ችግር " + h.cleanDays + " ቀን" : "") + "</div>" +
+    '<div style="margin-top:6px">' + dots(h) + "</div>" +
+    (h.status === "active" ? '<div class="actions"><button class="btn ghost" data-hc="' + h.id + '" data-a="done">✅ አጠናቅ</button><button class="btn ghost" data-hc="' + h.id + '" data-a="cancel">✖️ ሰርዝ</button></div>' : "") +
+    "</div>";
+  $("#main").innerHTML =
+    '<div class="card muted" style="font-size:13px">ብራንቹ ላይቭ ሲወጣ ቦቱ በቀን ' + d.checkinDays.join("፣ ") + " ነጋዴውን ይጠይቃል። " + d.minDays + " ቀን ሲሞላና የመጨረሻዎቹ " + d.cleanDays + " ቀናት ያለ ችግር ሲሆኑ ይጠናቀቃል፤ ካልሆነ ይራዘማል። ለመጀመር፦ ቲኬቱን ከፍተው 🚀 ይጫኑ ወይም በtopic-ኡ ውስጥ /golive ይጻፉ።</div>" +
+    "<h3>🚀 በሂደት ላይ (" + active.length + ")</h3><div class='list staff'>" + (active.length ? active.map(row).join("") : '<div class="empty">በHypercare ያለ ብራንች የለም</div>') + "</div>" +
+    (ended.length ? "<h3>የተጠናቀቁ (14 ቀን)</h3><div class='list staff'>" + ended.map(row).join("") + "</div>" : "");
+  document.querySelectorAll("[data-hc]").forEach((b) => b.onclick = async () => {
+    const done = b.dataset.a === "done";
+    if (!(await confirmBox(done ? "Hypercare ይጠናቀቅ? ነጋዴው መልእክት ይደርሰዋል።" : "Hypercare ይሰረዝ? (ለነጋዴው መልእክት አይላክም)"))) return;
+    await act("hypercare/" + b.dataset.hc, { action: b.dataset.a }).catch(() => 0); render();
+  });
 }
 
 // ---------------- staff ----------------

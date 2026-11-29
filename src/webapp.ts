@@ -6,6 +6,7 @@ import type { Env, Role, Staff } from "./types";
 import { QUEUES, ROLES } from "./types";
 import { esc, weekStart } from "./util";
 import { ADMIN_HTML } from "./webapp_html";
+import { CHECKIN_DAYS, CLEAN_DAYS, MIN_DAYS, endHypercare, hcDay, startHypercare, type Hypercare } from "./hypercare";
 
 /**
  * Admin Mini App: a Telegram Web App served by this Worker at /app, with a JSON API under /api/.
@@ -121,7 +122,8 @@ export async function handleWebApp(request: Request, env: Env, apiOverride?: Api
           (SELECT COUNT(*) FROM staff WHERE status = 'pending') AS staff_pending,
           (SELECT COUNT(*) FROM staff WHERE status = 'active') AS staff_active,
           (SELECT COUNT(*) FROM faq_events WHERE outcome = 'opened' AND created_at >= datetime('now','-30 days')) AS faq_opened,
-          (SELECT COUNT(*) FROM faq_events WHERE outcome = 'solved' AND created_at >= datetime('now','-30 days')) AS faq_solved`,
+          (SELECT COUNT(*) FROM faq_events WHERE outcome = 'solved' AND created_at >= datetime('now','-30 days')) AS faq_solved,
+          (SELECT COUNT(*) FROM hypercare WHERE status = 'active') AS hypercare_active`,
       );
       const oncall = await db.onCall(weekStart(Date.now()));
       const oc = oncall ? await db.staff(oncall) : null;
@@ -162,7 +164,7 @@ export async function handleWebApp(request: Request, env: Env, apiOverride?: Api
       if (!tk) return json({ error: "not found" }, 404);
       if (request.method === "POST") {
         const action = String(body.action ?? "");
-        if (tk.status === "closed") return json({ error: "ቲኬቱ ተዘግቷል" }, 400);
+        if (tk.status === "closed" && action !== "golive") return json({ error: "ቲኬቱ ተዘግቷል" }, 400);
         if (action === "close") {
           await closeTicket(api, db, tk, me.tg_id);
           await db.event(tk.id, me.tg_id, "note", "closed from Admin app");
@@ -174,6 +176,15 @@ export async function handleWebApp(request: Request, env: Env, apiOverride?: Api
           const fresh = (await db.ticket(tk.id))!;
           await refreshSummary(api, db, fresh);
           await pingRole(api, db, fresh, role, `⬆️ ${esc(me.name)} ቲኬቱን ወደ <b>${ROLE_LABEL[role]}</b> አስተላልፏል (Admin app)። ${prioLabel(fresh.priority)}`);
+        } else if (action === "golive") {
+          const hc = await startHypercare(api, db, tk, me);
+          if (!hc) return json({ error: "ለዚህ ብራንች Hypercare ቀድሞ እየሄደ ነው" }, 400);
+          const gid = await db.groupId();
+          if (gid && tk.topic_id) {
+            await api
+              .sendMessage(gid, `🚀 ${esc(me.name)}፦ ${esc(tk.branch ?? "ብራንቹ")} ላይቭ ወጥቷል (Admin app)። Hypercare ተጀምሯል።`, { parse_mode: "HTML", message_thread_id: tk.topic_id })
+              .catch(() => undefined);
+          }
         } else return json({ error: "bad action" }, 400);
       }
       const t = (await db.ticket(tk.id))!;
@@ -192,6 +203,7 @@ export async function handleWebApp(request: Request, env: Env, apiOverride?: Api
         ticket: t,
         merchant: merchant ? { name: merchant.first_name, username: merchant.username, phone: merchant.phone, tin: merchant.tin, verified: merchant.verified } : null,
         assignee: assignee?.name ?? null,
+        hypercare: await D.prepare("SELECT id, golive_at FROM hypercare WHERE merchant_id = ? AND status = 'active' AND IFNULL(branch,'') = IFNULL(?, '')").bind(t.merchant_id, t.branch).first(),
         events,
         queues: QUEUES.map((q) => ({ id: q, label: ROLE_LABEL[q] })),
       });
@@ -254,6 +266,38 @@ export async function handleWebApp(request: Request, env: Env, apiOverride?: Api
       if (!s || s.status !== "active") return json({ error: "ሰራተኛው አልተገኘም" }, 400);
       await db.setOnCall(week, id);
       await api.sendMessage(id, `📟 ለሳምንቱ (${week}) ተረኛ ሆነው ተመድበዋል። ከስራ ሰዓት ውጭ የሚመጡ P1 ቲኬቶች ለእርስዎ ይደርሳሉ።`).catch(() => undefined);
+      return json({ ok: true });
+    }
+
+    // ---------------- hypercare ----------------
+    if (path === "hypercare" && request.method === "GET") {
+      const rows = (
+        await D.prepare(
+          `SELECT h.*, u.first_name AS merchant, u.username, s.name AS started_by_name,
+             (SELECT GROUP_CONCAT(c.day || ':' || c.answer) FROM hypercare_checkins c WHERE c.hypercare_id = h.id) AS answers
+           FROM hypercare h LEFT JOIN users u ON u.tg_id = h.merchant_id LEFT JOIN staff s ON s.tg_id = h.started_by
+           WHERE h.status = 'active' OR h.ended_at >= datetime('now','-14 days') ORDER BY h.status = 'active' DESC, h.golive_at DESC LIMIT 200`,
+        ).all<Hypercare & { answers: string | null }>()
+      ).results;
+      const now = Date.now();
+      return json({
+        minDays: MIN_DAYS,
+        cleanDays: CLEAN_DAYS,
+        checkinDays: CHECKIN_DAYS,
+        items: rows.map((h) => {
+          const day = hcDay(h.golive_at, now);
+          const clean = h.last_problem_at ? Math.floor((now - Date.parse(h.last_problem_at.replace(" ", "T") + "Z")) / 86400000) : null;
+          return { ...h, day, cleanDays: clean, extended: h.status === "active" && day > MIN_DAYS };
+        }),
+      });
+    }
+    const hm = path.match(/^hypercare\/(\d+)$/);
+    if (hm && request.method === "POST") {
+      const hc = await D.prepare("SELECT * FROM hypercare WHERE id = ? AND status = 'active'").bind(Number(hm[1])).first<Hypercare>();
+      if (!hc) return json({ error: "not found" }, 404);
+      const action = String(body.action ?? "");
+      if (action !== "done" && action !== "cancel") return json({ error: "bad action" }, 400);
+      await endHypercare(api, db, hc, action === "done" ? "done" : "cancelled", me.name);
       return json({ ok: true });
     }
 

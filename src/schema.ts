@@ -65,7 +65,20 @@ async function migrateV6(env: Env) {
   if (!cols.includes("ping_msg_id")) await env.DB.prepare("ALTER TABLE tickets ADD COLUMN ping_msg_id INTEGER").run();
 }
 
-export const SCHEMA_VERSION = "6";
+/** Stage 4: hypercare after go-live */
+async function migrateV7(env: Env) {
+  await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS hypercare ( id INTEGER PRIMARY KEY AUTOINCREMENT, merchant_id INTEGER NOT NULL, branch TEXT, tin TEXT, ticket_id INTEGER, started_by INTEGER, golive_at TEXT NOT NULL DEFAULT (datetime('now')), status TEXT NOT NULL DEFAULT 'active', checkins TEXT NOT NULL DEFAULT '', last_problem_at TEXT, problems INTEGER NOT NULL DEFAULT 0, ended_at TEXT )`,
+    ),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_hypercare ON hypercare (status, merchant_id)`),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS hypercare_checkins ( id INTEGER PRIMARY KEY AUTOINCREMENT, hypercare_id INTEGER NOT NULL, day INTEGER NOT NULL, answer TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')) )`,
+    ),
+  ]);
+}
+
+export const SCHEMA_VERSION = "7";
 
 export async function ensureSchema(env: Env): Promise<void> {
   if (ready) return;
@@ -85,7 +98,8 @@ export async function ensureSchema(env: Env): Promise<void> {
   if (!["3", "4"].includes(version ?? "")) await migrateV3(env);
   if (version !== "4") await migrateV4(env);
   if (version !== "5") await migrateV5(env);
-  await migrateV6(env);
+  if (version !== "6") await migrateV6(env);
+  await migrateV7(env);
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   )
