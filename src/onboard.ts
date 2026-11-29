@@ -97,8 +97,8 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
   bot.chatType("private").command("etrade", async (ctx) => {
     const st = await db.activeStaff(ctx.from.id, ctx.from.first_name, ctx.from.username);
     if (!st) return;
-    const tin = ctx.match.trim();
-    if (!/^\d{10}$/.test(tin)) return void (await ctx.reply("አጠቃቀም፦ /etrade 0012345678"));
+    const [tin, mode] = ctx.match.trim().split(/\s+/);
+    if (!/^\d{10}$/.test(tin ?? "")) return void (await ctx.reply("አጠቃቀም፦ /etrade 0012345678   (ጥሬ መረጃ ለማየት፦ /etrade 0012345678 raw)"));
     const r = await lookupTin(env, tin, false);
     const lines = [
       `eTrade: <b>${r.status}</b>${r.error ? ` (${esc(r.error)})` : ""}`,
@@ -114,7 +114,8 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
       ...lastAttempts.map((x) => esc(x)),
     ];
     await ctx.reply(lines.join("\n"), { parse_mode: "HTML" });
-    if (r.raw) {
+    // raw eTrade JSON only on request — for when eTrade changes its format
+    if (r.raw && mode === "raw") {
       let pretty = r.raw;
       try {
         pretty = JSON.stringify(JSON.parse(r.raw), null, 1);
@@ -274,17 +275,6 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     let ok = false;
     try {
       ok = await openTicketTopic(ctx.api, env, db, tk, (await db.user(u.tg_id))!, []);
-      // the raw eTrade record helps staff check what the bot couldn't
-      const raw = (await env.DB.prepare("SELECT data FROM etrade_cache WHERE tin = ?").bind(ob.tin).first<{ data: string }>())?.data;
-      const gid = await db.groupId();
-      const fresh = await db.ticket(tk.id);
-      if (ok && raw && gid && fresh?.topic_id) {
-        const pretty = JSON.stringify(JSON.parse(raw), null, 1).slice(0, 3500);
-        await ctx.api.sendMessage(gid, `// eTrade መረጃ (ለሰራተኞች)\n<pre>${esc(pretty)}</pre>`, {
-          parse_mode: "HTML",
-          message_thread_id: fresh.topic_id,
-        });
-      }
     } catch (e) {
       console.log("onboard topic failed", String(e));
     }

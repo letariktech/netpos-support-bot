@@ -181,7 +181,7 @@ const obTopic = calls.find((c) => c.m === "createForumTopic");
 check(obTopic && /Registration · ጣዕም/.test(obTopic.p.name), "registration topic: " + obTopic?.p.name);
 const obTk = D1.raw.prepare("SELECT * FROM tickets WHERE kind='onboard' AND merchant_id=?").get(OB) as any;
 check(obTk && obTk.queue === "L2_ONBOARD" && /✅ ተረጋግጧል/.test(obTk.note) && /ሬስቶራንት/.test(obTk.note), "onboard ticket → L2 registration, verified, sector");
-check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && /<pre>/.test(c.p.text)), "raw eTrade data posted for staff");
+check(!calls.some((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && /<pre>/.test(c.p.text)), "no raw eTrade JSON in the ticket topic");
 check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === OB), "restaurant template sent");
 check((D1.raw.prepare("SELECT verified, kind, tin FROM users WHERE tg_id=?").get(OB) as any).verified === 1, "user marked verified merchant");
 
