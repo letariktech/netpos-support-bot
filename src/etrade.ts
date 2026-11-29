@@ -83,7 +83,7 @@ export function parseEtrade(data: unknown): Omit<EtradeResult, "status" | "raw">
       const s = String(value).trim();
       if (!s) return;
       if (/phone|mobile|tel/.test(k)) {
-        for (const part of s.split(/[,;/ ]+/)) {
+        for (const part of s.split(/[,;/]+/)) {
           const pk = phoneKey(part);
           if (pk) phones.add(pk);
         }
