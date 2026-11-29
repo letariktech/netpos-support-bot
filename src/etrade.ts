@@ -7,7 +7,8 @@ import type { Env } from "./types";
  */
 // eTrade's HTTPS certificate is rejected by Cloudflare (HTTP 526), so plain HTTP is the fallback.
 // The data is the same public record the license-checker page shows; staff still verify flagged cases.
-const BASES = ["https://etrade.gov.et/api", "http://etrade.gov.et/api"];
+// The live checker page itself calls test.etrade.gov.et (its production config); etrade.gov.et/api is a fallback.
+const BASES = ["http://test.etrade.gov.et/api", "https://etrade.gov.et/api", "http://etrade.gov.et/api"];
 const CACHE_DAYS = 7;
 const TIMEOUT_MS = 8000;
 
@@ -122,7 +123,7 @@ async function getJson(path: string): Promise<Got> {
   for (const base of BASES) {
     for (const ref of REFERERS) {
       last = await getOnce(base + path, ref);
-      lastAttempts.push(`${base.split(":")[0]} · ref ${ref.replace(/^https?:\/\/etrade\.gov\.et/, "") || "/"} → ${last.ok ? "OK" : last.error}`);
+      lastAttempts.push(`${base.replace(/^(https?):\/\/([^/]+).*/, "$1://$2")} · ref ${ref.replace(/^https?:\/\/etrade\.gov\.et/, "") || "/"} → ${last.ok ? "OK" : last.error}`);
       if (last.ok || last.notFound) return last;
       // TLS / network failures won't change with another referer
       if (!/^HTTP 4/.test(last.error)) break;
