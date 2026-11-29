@@ -135,6 +135,8 @@ const S = {
   faqSolved: { am: "✅ ተፈታ", en: "✅ Solved" },
   faqNotSolved: { am: "❌ አልተፈታም", en: "❌ Not solved" },
   faqGlad: { am: "🎉 በመፈታቱ ደስ ብሎናል! ሌላ ጥያቄ ካለዎት እዚሁ ነን።", en: "🎉 Glad it's sorted! We're here if you need anything else." },
+  tplButton: { am: "📥 የዘርፌን template ላክልኝ", en: "📥 Send my sector's template" },
+  tplPickSector: { am: "🗂 የንግድዎ ዘርፍ የትኛው ነው? ለዘርፉ የተዘጋጀውን template እልክልዎታለሁ።", en: "🗂 Which sector is your business in? I'll send its template." },
   faqTicketIntro: {
     am: "እሺ፤ ሰራተኛ ያግዝዎታል። የሞከሩት መፍትሄ ከቲኬቱ ጋር ይላካል፤ እንደገና መግለጽ አያስፈልግዎትም።",
     en: "OK, a team member will help. The fix you tried is attached to the ticket, so you won't need to repeat it.",

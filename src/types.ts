@@ -32,6 +32,7 @@ export interface User {
   phone: string | null;
   tin: string | null;
   verified?: number;
+  family?: number | null; // sector family (see sectors.ts), for templates
 }
 
 export interface Staff {

@@ -33,6 +33,9 @@ export class Db {
   async setPhone(id: number, phone: string) {
     await this.d.prepare("UPDATE users SET phone = ? WHERE tg_id = ?").bind(phone, id).run();
   }
+  async setFamily(id: number, family: number) {
+    await this.d.prepare("UPDATE users SET family = ? WHERE tg_id = ?").bind(family, id).run();
+  }
   async setVerified(id: number, v: boolean) {
     await this.d.prepare("UPDATE users SET verified = ? WHERE tg_id = ?").bind(v ? 1 : 0, id).run();
   }

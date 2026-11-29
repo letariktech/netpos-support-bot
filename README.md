@@ -60,6 +60,7 @@ eTrade ትክክለኛውን መረጃ የሚመልሰው ከኢትዮጵያ በ
 | መዝጋት | ✅ ዝጋ ወይም `/close` — ነጋዴው ⭐1–5 ይገመግማል |
 | ቡድኑን ማየት | `/team` (Admin / Team Lead) |
 | ተረኛ መመደብ | `/oncall` (Admin / Team Lead) — ለዚህ ሳምንት |
+| የዕቃ template መላክ | በቲኬቱ topic ውስጥ `/template` → ዘርፉን ይምረጡ — ፋይሉ በቀጥታ ለነጋዴው ይላካል |
 | የፈጣን መፍትሄዎች ውጤት | `/faqstats` (Admin / Team Lead) — ያለፉት 30 ቀናት፦ ስንት ጊዜ ተከፈተ፣ ተፈታ፣ አልተፈታም |
 | eTrade መሞከር | `/etrade 0012345678` (በቦቱ የግል chat) — ቦቱ ከeTrade የሚያነበውን ያሳያል፤ ጥሬ JSON ለማየት መጨረሻ ላይ `raw` ይጨምሩ |
 
@@ -90,7 +91,8 @@ npm run dev           # local worker
 | `src/onboard.ts` | Stage 2 onboarding flow and `/etrade` diagnostic |
 | `src/etrade.ts` | eTrade lookup (tolerant parsing, 7-day cache, photos dropped) |
 | `src/sectors.ts` | 517 license codes → 22 sector families → item templates (generated) |
-| `templates/` | Item templates sent to new merchants |
+| `src/templates.ts` | Sending item templates: after registration, "📥" in the import quick fix, `/template` for staff |
+| `templates/` | Item template files (one per sector family) |
 | `src/tickets.ts` | Topic creation, ticket summary, close/reopen |
 | `src/cron.ts` | SLA alerts, P1 after-hours escalation, auto-close, cleanup |
 | `src/i18n.ts` | Amharic / English texts, categories, sectors, roles |

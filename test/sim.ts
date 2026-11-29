@@ -263,6 +263,30 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   const ev = D1.raw.prepare("SELECT article, outcome, COUNT(*) n FROM faq_events WHERE tg_id=? GROUP BY article, outcome").all(F) as any[];
   const has = (a: string, o: string) => ev.some((e) => e.article === a && e.outcome === o);
   check(has("imp", "opened") && has("imp", "solved") && has("vat", "not_solved") && has("topic:prn", "not_listed"), "quick fix outcomes counted");
+  // templates on demand
+  await send(cb(F, "Kidist", "faq:a:imp"));
+  check(last("editMessageText")!.p.reply_markup.inline_keyboard.flat().some((b: any) => b.callback_data === "tpl:me"), "import fix offers the template button");
+  calls.length = 0;
+  await send(cb(F, "Kidist", "tpl:me"));
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === F && c.p.reply_markup?.inline_keyboard?.flat().some((b: any) => b.callback_data === "tpl:f:9")), "unknown sector → merchant picks it");
+  calls.length = 0;
+  await send(cb(F, "Kidist", "tpl:f:9"));
+  check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === F), "picked sector template sent");
+  check((D1.raw.prepare("SELECT family FROM users WHERE tg_id=?").get(F) as any).family === 9, "sector remembered");
+  calls.length = 0;
+  await send(cb(F, "Kidist", "tpl:me"));
+  check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === F) && !calls.some((c) => c.p.reply_markup?.inline_keyboard?.flat().some((b: any) => String(b.callback_data).startsWith("tpl:f:"))), "known sector → sent at once");
+  // staff, inside the ticket topic
+  const ftk = D1.raw.prepare("SELECT * FROM tickets WHERE merchant_id=? AND topic_id IS NOT NULL ORDER BY id DESC").get(F) as any;
+  calls.length = 0;
+  await send(grp(STAFF, "Abebe", { text: "/template", entities: [{ type: "bot_command", offset: 0, length: 9 }], message_thread_id: ftk.topic_id, is_topic_message: true }));
+  const pick = calls.find((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && /template/.test(c.p.text));
+  check(pick && pick.p.message_thread_id === ftk.topic_id && /ሬስቶራንት/.test(pick.p.text), "/template in topic shows sectors (and the known one)");
+  calls.length = 0;
+  await send({ update_id: uid++, callback_query: { id: "cq" + uid, from: user(STAFF, "Abebe"), chat_instance: "x", data: `tpl:s:${ftk.id}:10`, message: { message_id: 999, date: 0, chat: { id: GROUP, type: "supergroup", title: "Staff", is_forum: true }, message_thread_id: ftk.topic_id } } });
+  check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === F), "staff-picked template sent to the merchant");
+  check(calls.some((c) => c.m === "editMessageText" && /ተልኳል/.test(c.p.text)), "topic confirms it was sent");
+  await send(grp(77, "Random", { text: "/template", entities: [{ type: "bot_command", offset: 0, length: 9 }], message_thread_id: ftk.topic_id, is_topic_message: true }));
   await send(cmd(ADMIN, "Admin", "/faqstats"));
   check(/ዕቃዎችን በአንድ ጊዜ/.test(last("sendMessage")!.p.text), "/faqstats for leads/admins");
 }
@@ -286,7 +310,7 @@ await ensureSchema({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
 check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
-check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "3", "schema version 3");
+check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "4", "schema version 4");
 // upgrade from a v1 database
 const v1 = makeD1(false);
 v1.raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));

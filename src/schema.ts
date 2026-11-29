@@ -43,7 +43,13 @@ async function migrateV3(env: Env) {
   ]);
 }
 
-export const SCHEMA_VERSION = "3";
+/** Templates on demand: remember each merchant's sector */
+async function migrateV4(env: Env) {
+  const cols = ((await env.DB.prepare("PRAGMA table_info(users)").all<{ name: string }>()).results ?? []).map((c) => c.name);
+  if (!cols.includes("family")) await env.DB.prepare("ALTER TABLE users ADD COLUMN family INTEGER").run();
+}
+
+export const SCHEMA_VERSION = "4";
 
 export async function ensureSchema(env: Env): Promise<void> {
   if (ready) return;
@@ -60,7 +66,8 @@ export async function ensureSchema(env: Env): Promise<void> {
   }
   if (version !== "1") await env.DB.batch(SCHEMA_V1.map((s) => env.DB.prepare(s)));
   if (version !== "2") await migrateV2(env);
-  await migrateV3(env);
+  if (!["3"].includes(version ?? "")) await migrateV3(env);
+  await migrateV4(env);
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   )

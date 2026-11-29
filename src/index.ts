@@ -4,6 +4,7 @@ import { Db } from "./db";
 import { registerMerchant } from "./merchant";
 import { ensureSchema } from "./schema";
 import { registerStaff } from "./staff";
+import { registerTemplates } from "./templates";
 import type { Env } from "./types";
 import { adminIds } from "./util";
 
@@ -45,6 +46,7 @@ export function makeBot(env: Env): Bot {
       await reportError(env, err, `update ${kind}`);
     }
   });
+  registerTemplates(bot, env, db);
   registerStaff(bot, env, db);
   registerMerchant(bot, env, db);
   // any button we don't recognise (e.g. from an old message): stop the loading spinner

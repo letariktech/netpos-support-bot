@@ -1,8 +1,9 @@
-import { Bot, Context, InlineKeyboard, InputFile, Keyboard } from "grammy";
+import { Bot, Context, InlineKeyboard, Keyboard } from "grammy";
 import type { Db } from "./db";
 import { lastAttempts, licenseFamilies, lookupTin, phoneKey, type EtradeResult } from "./etrade";
 import { t } from "./i18n";
-import { FAMILIES, TEMPLATE_FILE, familyOf, type Family } from "./sectors";
+import { FAMILIES, familyOf, type Family } from "./sectors";
+import { sendTemplate } from "./templates";
 import { openTicketTopic } from "./tickets";
 import type { Env, Session, User } from "./types";
 import { esc, ticketNo } from "./util";
@@ -14,7 +15,6 @@ function licenseExpired(d: string): boolean {
   return new Date(Date.UTC(yyyy, mm - 1, dd)).getTime() < Date.now();
 }
 
-const TEMPLATE_BASE = "https://raw.githubusercontent.com/letariktech/netpos-support-bot/main/templates/";
 
 /**
  * Stage 2 — onboarding assistant for new merchants:
@@ -236,6 +236,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     await db.setTin(u.tg_id, ob.tin!);
     await db.setVerified(u.tg_id, !!ob.verified);
     await db.setKind(u.tg_id, "merchant");
+    await db.setFamily(u.tg_id, fam.id);
     if (ob.name) await db.addBranch(u.tg_id, ob.name.slice(0, 60));
 
     const status = ob.verified
@@ -281,34 +282,10 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     const home = new InlineKeyboard().text(t(u.lang, "btnBack"), "m:menu");
     if (!ok) return void (await ctx.reply(t(u.lang, "serviceDown", { phone: env.SUPPORT_PHONE })));
     await ctx.reply(t(u.lang, "obDone", { no: ticketNo(tk.id) }), { parse_mode: "HTML", reply_markup: home });
-    await sendTemplate(ctx, u, fam);
+    await sendTemplate(ctx.api, db, u.tg_id, u.lang, fam);
   }
 
-  async function sendTemplate(ctx: Context, u: User, fam: Family) {
-    const famName = u.lang === "am" ? fam.am : fam.en;
-    const file = TEMPLATE_FILE[fam.id];
-    if (!file) return void (await ctx.reply(t(u.lang, "obTemplateSoon", { family: famName })));
-    const caption = t(u.lang, "obTemplate", { family: esc(famName) });
-    const key = `tpl_file_id_${file}`; // new file name → fresh upload
-    const cached = await db.setting(key);
-    try {
-      if (cached) {
-        await ctx.replyWithDocument(cached, { caption, parse_mode: "HTML" });
-        return;
-      }
-    } catch {
-      /* file id no longer valid: upload again */
-    }
-    try {
-      const r = await fetch(TEMPLATE_BASE + file);
-      if (!r.ok) throw new Error(`template HTTP ${r.status}`);
-      const sent = await ctx.replyWithDocument(new InputFile(new Uint8Array(await r.arrayBuffer()), file), { caption, parse_mode: "HTML" });
-      if (sent.document?.file_id) await db.setSetting(key, sent.document.file_id);
-    } catch (e) {
-      console.log("template send failed", String(e));
-      await ctx.reply(t(u.lang, "obTemplateSoon", { family: famName }));
-    }
-  }
+
 
   return { onMessage };
 }

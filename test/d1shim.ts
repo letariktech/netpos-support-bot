@@ -13,7 +13,7 @@ class Stmt {
 export function makeD1(migrate = true): any {
   const db = new DatabaseSync(":memory:");
   if (migrate) {
-    for (const f of ["0001_init.sql", "0002_onboarding.sql", "0003_faq.sql"]) db.exec(readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"));
+    for (const f of ["0001_init.sql", "0002_onboarding.sql", "0003_faq.sql", "0004_family.sql"]) db.exec(readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"));
   }
   return {
     prepare: (sql: string) => new Stmt(db, sql),

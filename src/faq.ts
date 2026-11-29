@@ -27,6 +27,7 @@ export interface Article {
   steps: L[];
   category: string; // ticket category if not solved (see CATEGORIES in i18n.ts)
   queue?: Role; // override the category's default queue
+  templateOnStep?: number; // show "📥 send my sector's template" on this step
   ready: boolean;
 }
 
@@ -46,12 +47,13 @@ export const ARTICLES: Article[] = [
     id: "imp",
     topic: "item",
     category: "STOCK",
+    templateOnStep: 1,
     ready: true,
     title: { am: "ዕቃዎችን በአንድ ጊዜ (Import) ማስገባት", en: "Import many items at once" },
     steps: [
       {
-        am: "የዕቃዎቹን ዝርዝር በExcel ያዘጋጁ። ቢያንስ <b>የዕቃ ስም</b> እና <b>የሽያጭ ዋጋ</b> ያስፈልጋሉ፤ SKU፣ ባርኮድ፣ ምድብ፣ ብዛትና የግዢ ዋጋ አማራጭ ናቸው።\n\nለዘርፍዎ የተዘጋጀ template ከፈለጉ “❌ አልተፈታም” ብለው ይጠይቁን፤ እንልክልዎታለን።",
-        en: "Prepare the item list in Excel. You need at least the <b>item name</b> and <b>sale price</b>; SKU, barcode, category, quantity and purchase price are optional.\n\nIf you want the template for your sector, tap “❌ Not solved” and we'll send it.",
+        am: "የዕቃዎቹን ዝርዝር በExcel ያዘጋጁ። ቢያንስ <b>የዕቃ ስም</b> እና <b>የሽያጭ ዋጋ</b> ያስፈልጋሉ፤ SKU፣ ባርኮድ፣ ምድብ፣ ብዛትና የግዢ ዋጋ አማራጭ ናቸው።\n\nለዘርፍዎ የተዘጋጀ፣ የተለመዱ ዕቃዎች የተሞሉበት template ከፈለጉ ከታች “📥” ይጫኑ።",
+        en: "Prepare the item list in Excel. You need at least the <b>item name</b> and <b>sale price</b>; SKU, barcode, category, quantity and purchase price are optional.\n\nFor a ready-made template with common items for your sector, tap “📥” below.",
       },
       {
         am: "በExcel፦ <b>File → Save As</b> → ዓይነቱን <b>CSV UTF-8 (Comma delimited)</b> ይምረጡ። (ሌላ CSV ዓይነት ከመረጡ አማርኛው ይበላሻል።)",
@@ -210,6 +212,7 @@ export function registerFaq(
     const last = n === total;
     const body = `<b>${esc(tx(a.title, u.lang))}</b>\n${t(u.lang, "faqStepOf", { n: String(n), total: String(total) })}\n\n${tx(a.steps[n - 1], u.lang)}`;
     const rows = [];
+    if (a.templateOnStep === n) rows.push([InlineKeyboard.text(t(u.lang, "tplButton"), "tpl:me")]);
     if (!last) rows.push([InlineKeyboard.text(t(u.lang, "faqNext"), `faq:s:${a.id}:${n + 1}`)]);
     rows.push([InlineKeyboard.text(t(u.lang, "faqSolved"), `faq:ok:${a.id}:${n}`), InlineKeyboard.text(t(u.lang, "faqNotSolved"), `faq:no:${a.id}:${n}`)]);
     if (n > 1) rows.push([InlineKeyboard.text(t(u.lang, "faqPrev"), `faq:s:${a.id}:${n - 1}`)]);
