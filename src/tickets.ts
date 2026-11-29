@@ -76,8 +76,15 @@ export async function pingRole(api: Api, db: Db, tk: Ticket, role: Role, text: s
   const gid = await db.groupId();
   if (!gid || !tk.topic_id) return;
   const people = await db.staffByRoles([role]);
-  const mentions = people.map((s) => personLink(s.tg_id, s.name)).join(" ");
-  await api.sendMessage(gid, `${text}\n${mentions || `<i>(${ROLE_LABEL[role]} — ገና የተመዘገበ ሰራተኛ የለም)</i>`}`, {
+  let mentions = people.map((s) => personLink(s.tg_id, s.name)).join(" ");
+  if (!mentions) {
+    // nobody registered in this team yet: call the team leads, or the admins, so the ticket isn't missed
+    const leads = await db.staffByRoles(["LEAD"]);
+    const backup = leads.length ? leads : await db.staffByRoles(["ADMIN"]);
+    const ids = backup.length ? backup.map((s) => ({ id: s.tg_id, name: s.name })) : (await db.approverIds()).map((id) => ({ id, name: "Admin" }));
+    mentions = `<i>(${ROLE_LABEL[role]} ገና ሰራተኛ የለውም)</i> ${ids.map((x) => personLink(x.id, x.name)).join(" ")}`;
+  }
+  await api.sendMessage(gid, `${text}\n${mentions}`, {
     parse_mode: "HTML",
     message_thread_id: tk.topic_id,
   });
