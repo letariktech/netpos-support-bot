@@ -6,6 +6,7 @@ import { ensureSchema } from "./schema";
 import { registerStaff } from "./staff";
 import { registerTemplates } from "./templates";
 import { registerHypercare } from "./hypercare";
+import { registerReport } from "./report";
 import { handleWebApp, registerAdminCommand } from "./webapp";
 import type { Env } from "./types";
 import { adminIds } from "./util";
@@ -51,6 +52,7 @@ export function makeBot(env: Env): Bot {
   registerAdminCommand(bot, env, db, () => db.setting("public_origin"));
   registerTemplates(bot, env, db);
   registerHypercare(bot, env, db);
+  registerReport(bot, env, db);
   registerStaff(bot, env, db);
   registerMerchant(bot, env, db);
   // any button we don't recognise (e.g. from an old message): stop the loading spinner
@@ -94,6 +96,7 @@ async function ensureWebhook(env: Env, origin: string): Promise<string> {
     { command: "myid", description: "የTelegram ID / My Telegram ID" },
     { command: "staff", description: "የሰራተኛ ምዝገባ / Staff registration" },
     { command: "admin", description: "📊 Admin (ለAdmin / Team Lead)" },
+    { command: "report", description: "📈 ሳምንታዊ ሪፖርት (ለAdmin / Team Lead)" },
   ]);
   const lines = [
     `Bot: @${me.username}`,

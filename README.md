@@ -6,7 +6,8 @@ Telegram support bot for NetPOS (mposmaster.com) merchants and cashiers. Runs on
 **Stage 2:** onboarding assistant — TIN → eTrade lookup → owner/manager confirms → Telegram phone matched against eTrade → license/sector → registration ticket for L2 (registration/certificate) + the sector's item template. Anything that can't be verified automatically (eTrade down or not found, phone mismatch, TIN already used by another account) is flagged in the ticket for manual checking.
 **Stage 3 (in progress):** quick fixes — merchants pick a topic and a problem, follow the steps one at a time, and tap ✅ solved or ❌ not solved. "Not solved" opens a ticket with the fix and the step reached already filled in, routed to the right team. `/faqstats` shows which fixes work.
 **Stage 4:** Hypercare — when a branch goes live (`/golive` in its ticket topic, or 🚀 in the Admin app) the bot checks in on days 1, 3, 7 and 30 at 10:00 (👍 / 🤔 / 🔴). A question or problem opens a ticket for L2 registration straight away; any ticket from a merchant in hypercare is tagged and raised to at least P2. It ends after 30 days once the last 7 have been problem-free, otherwise it extends.
-**Next:** more quick-fix content (waiting on system answers), weekly report.
+**Weekly report:** every Monday 08:30 to admins and team leads — tickets, SLA, first response (working hours), ratings, new merchants, go-lives and hypercare, quick fixes that don't work or are missing, and staff. `/report` sends last week's, `/report now` this week so far.
+**Next:** more quick-fix content (waiting on system answers).
 
 ---
 
@@ -65,6 +66,7 @@ eTrade ትክክለኛውን መረጃ የሚመልሰው ከኢትዮጵያ በ
 | **📊 Admin Mini App** | በቦቱ የግል chat `/admin` → "📊 Admin ክፈት" (ከዚያ በኋላ ከchat-ኡ ታች ያለው የmenu ቁልፍም ይከፍተዋል)፦ ዳሽቦርድ፣ ቲኬቶች (ፍለጋ፣ ታሪክ፣ ማስተላለፍ፣ መዝጋት)፣ ሰራተኞች (የግብዣ ሊንክ መፍጠር፣ ማጽደቅ፣ ሚና መቀየር፣ ማስወገድ፣ ተረኛ መመደብ)። Admin ሁሉንም፤ Team Lead ከLead/Admin አስተዳደር በስተቀር። |
 | ቡድኑን ማየት | `/team` (Admin / Team Lead) |
 | ተረኛ መመደብ | `/oncall` (Admin / Team Lead) — ለዚህ ሳምንት |
+| ሳምንታዊ ሪፖርት | በየሰኞ 08:30 በራሱ ይመጣል፤ ወይም `/report` (ያለፈው ሳምንት) / `/report now` (ይህ ሳምንት) — Admin / Team Lead |
 | ብራንች ላይቭ ወጥቷል (Hypercare) | በቲኬቱ topic ውስጥ `/golive` (ወይም Admin app → ቲኬት → 🚀) — ቦቱ በቀን 1/3/7/30 ነጋዴውን ይጠይቃል |
 | የዕቃ template መላክ | በቲኬቱ topic ውስጥ `/template` → ዘርፉን ይምረጡ — ፋይሉ በቀጥታ ለነጋዴው ይላካል |
 | የፈጣን መፍትሄዎች ውጤት | `/faqstats` (Admin / Team Lead) — ያለፉት 30 ቀናት፦ ስንት ጊዜ ተከፈተ፣ ተፈታ፣ አልተፈታም |
@@ -100,6 +102,7 @@ npm run dev           # local worker
 | `src/merchant.ts` | Language, role, menus, ticket wizard, lead capture, merchant → staff relay, ratings |
 | `src/staff.ts` | `/setup`, staff registration and approval, ticket buttons, escalation, staff → merchant relay, `/oncall`, `/team` |
 | `src/faq.ts` | Quick fixes: topics, articles (content lives here), step flow, "not solved" → ticket, `/faqstats` |
+| `src/report.ts` | Weekly report (Monday 08:30) and `/report` |
 | `src/hypercare.ts` | Stage 4: go-live, check-ins (cron), 👍/🤔/🔴 answers → tickets, completion/extension |
 | `src/webapp.ts` | Admin Mini App: Telegram initData sign-in, JSON API (`/api/*`), `/admin` command |
 | `src/webapp_html.ts` | The Mini App page served at `/app` |

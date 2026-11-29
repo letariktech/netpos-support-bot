@@ -505,6 +505,31 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   void golive;
 }
 
+// ---------- weekly report ----------
+{
+  const { buildWeeklyReport, maybeSendWeeklyReport } = await import("../src/report");
+  const { Db } = await import("../src/db");
+  const { weekStart } = await import("../src/util");
+  const rdb = new Db(env);
+  const txt = await buildWeeklyReport(rdb, weekStart(Date.now()));
+  check(/ሳምንታዊ ሪፖርት/.test(txt) && /ተከፍተዋል፦ <b>[1-9]/.test(txt) && /በSLA ውስጥ/.test(txt) && /ፈጣን መፍትሄዎች/.test(txt), "report built with this week's numbers");
+  calls.length = 0;
+  await send(cmd(ADMIN, "Admin", "/report now"));
+  check(/ሳምንታዊ ሪፖርት/.test(last("sendMessage")?.p.text ?? ""), "/report on demand");
+  await send(cmd(MERCHANT, "Kebede", "/report"));
+  check(!calls.some((c) => c.p.chat_id === MERCHANT && /ሪፖርት/.test(c.p.text ?? "")), "merchants can't get the report");
+  calls.length = 0;
+  await maybeSendWeeklyReport(cronApi, rdb, Date.parse("2026-12-06T06:00:00Z")); // Sunday
+  await maybeSendWeeklyReport(cronApi, rdb, Date.parse("2026-12-07T05:20:00Z")); // Monday 08:20
+  check(!calls.some((c) => /ሳምንታዊ/.test(c.p.text ?? "")), "not sent before Monday 08:30");
+  await maybeSendWeeklyReport(cronApi, rdb, Date.parse("2026-12-07T05:35:00Z")); // Monday 08:35
+  const sentTo = calls.filter((c) => /ሳምንታዊ/.test(c.p.text ?? "")).map((c) => c.p.chat_id);
+  check(sentTo.includes(ADMIN), "sent Monday 08:30 to admins and leads");
+  calls.length = 0;
+  await maybeSendWeeklyReport(cronApi, rdb, Date.parse("2026-12-07T05:40:00Z"));
+  check(!calls.length, "sent once per week");
+}
+
 // parsing a real eTrade record shape (2026-11-29, photo removed)
 {
   const { parseEtrade } = await import("../src/etrade");

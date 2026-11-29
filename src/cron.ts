@@ -2,6 +2,7 @@ import { Api } from "grammy";
 import { Db } from "./db";
 import { ROLE_LABEL, SLA_MINUTES, prioLabel } from "./i18n";
 import { runHypercare } from "./hypercare";
+import { maybeSendWeeklyReport } from "./report";
 import { closeTicket } from "./tickets";
 import type { Env, Ticket } from "./types";
 import { isWorkingTime, parseDb, ticketNo, weekStart, workingMinutesBetween } from "./util";
@@ -66,6 +67,12 @@ export async function runScheduled(env: Env, apiOverride?: Api): Promise<void> {
     await runHypercare(api, db, now);
   } catch (e) {
     console.log("hypercare run failed", String(e));
+  }
+  // weekly report, Monday 08:30
+  try {
+    await maybeSendWeeklyReport(api, db, now);
+  } catch (e) {
+    console.log("weekly report failed", String(e));
   }
   // delayed deletions (warnings etc.); Telegram only allows deleting for 48 hours, so old rows are dropped too
   try {
