@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { makeBot } from "../src/index";
 import { runScheduled } from "../src/cron";
 import { makeD1 } from "./d1shim";
@@ -289,6 +290,63 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   await send(grp(77, "Random", { text: "/template", entities: [{ type: "bot_command", offset: 0, length: 9 }], message_thread_id: ftk.topic_id, is_topic_message: true }));
   await send(cmd(ADMIN, "Admin", "/faqstats"));
   check(/ዕቃዎችን በአንድ ጊዜ/.test(last("sendMessage")!.p.text), "/faqstats for leads/admins");
+}
+
+// ---------- Admin Mini App ----------
+{
+  const { handleWebApp, verifyInitData } = await import("../src/webapp");
+  const { createHmac } = await import("node:crypto");
+  const sign = (id: number, ageSec = 0) => {
+    const fields: Record<string, string> = { auth_date: String(Math.floor(Date.now() / 1000) - ageSec), query_id: "q1", user: JSON.stringify({ id, first_name: "X" }) };
+    const check = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join("\n");
+    const secret = createHmac("sha256", "WebAppData").update(env.BOT_TOKEN).digest();
+    const hash = createHmac("sha256", secret).update(check).digest("hex");
+    return new URLSearchParams({ ...fields, hash }).toString();
+  };
+  check((await verifyInitData(sign(ADMIN), env.BOT_TOKEN)) === ADMIN, "initData: valid signature accepted");
+  check((await verifyInitData(sign(ADMIN).replace("q1", "q2"), env.BOT_TOKEN)) === null, "initData: tampered rejected");
+  check((await verifyInitData(sign(ADMIN, 200000), env.BOT_TOKEN)) === null, "initData: too old rejected");
+  const call = async (path: string, as: number | null, body?: unknown) => {
+    const r = await handleWebApp(
+      new Request("https://bot.example/" + path, { method: body ? "POST" : "GET", headers: as ? { "X-Init-Data": sign(as) } : {}, body: body ? JSON.stringify(body) : undefined }),
+      env,
+      cronApi,
+    );
+    return { status: r!.status, data: r!.headers.get("content-type")?.includes("json") ? await r!.json() : await r!.text() };
+  };
+  const page = await call("app", null);
+  check(page.status === 200 && /NetPOS Admin/.test(page.data as string), "/app serves the Mini App page");
+  writeFileSync(new URL("./.app_script.js", import.meta.url), ((page.data as string).match(/<script>([\s\S]*)<\/script>/) ?? [])[1] ?? "");
+  check((await call("api/me", null)).status === 401, "API without Telegram sign-in → 401");
+  check((await call("api/me", MERCHANT)).status === 403, "API for a merchant → 403");
+  const meR = await call("api/me", ADMIN);
+  check(meR.status === 200 && (meR.data as any).role === "ADMIN", "API for the admin → ok");
+  const dsh = (await call("api/dashboard", ADMIN)).data as any;
+  check(typeof dsh.week_created === "number" && Array.isArray(dsh.byQueue), "dashboard numbers");
+  const list = (await call("api/tickets?status=all", ADMIN)).data as any;
+  check(list.tickets.length > 3, "ticket list");
+  const openT = (D1.raw.prepare("SELECT * FROM tickets WHERE status != 'closed' AND topic_id IS NOT NULL ORDER BY id DESC").get() as any);
+  calls.length = 0;
+  const esc1 = (await call(`api/ticket/${openT.id}`, ADMIN, { action: "escalate", role: "L2_HW" })).data as any;
+  check(esc1.ticket.queue === "L2_HW" && calls.some((c) => c.m === "sendMessage" && c.p.message_thread_id === openT.topic_id), "escalate from the app pings the team in the topic");
+  check(esc1.events.some((e: any) => e.event === "escalated"), "ticket history returned");
+  calls.length = 0;
+  const cl = (await call(`api/ticket/${openT.id}`, ADMIN, { action: "close" })).data as any;
+  check(cl.ticket.status === "closed" && calls.some((c) => c.m === "sendMessage" && c.p.chat_id === openT.merchant_id), "close from the app notifies the merchant");
+  // staff management
+  D1.raw.exec("INSERT INTO staff (tg_id, name, role, status) VALUES (501, 'Hana', 'L1', 'pending'), (502, 'Lead2', 'LEAD', 'active'), (503, 'Lead3', 'LEAD', 'pending')");
+  const st = (await call("api/staff", ADMIN)).data as any;
+  check(st.staff.some((x: any) => x.tg_id === 501 && x.status === "pending"), "staff list includes pending requests");
+  calls.length = 0;
+  await call("api/staff/501", ADMIN, { action: "approve" });
+  check((D1.raw.prepare("SELECT status FROM staff WHERE tg_id=501").get() as any).status === "active" && calls.some((c) => c.p.chat_id === 501), "approve from the app + staff member told");
+  const leadTry = await call("api/staff/503", 502, { action: "approve" });
+  check(leadTry.status === 403, "a team lead can't approve another lead");
+  const leadOk = await call("api/staff/501", 502, { action: "role", role: "L2_EIMS" });
+  check(leadOk.status === 200 && (D1.raw.prepare("SELECT role FROM staff WHERE tg_id=501").get() as any).role === "L2_EIMS", "a team lead can change an L1/L2 role");
+  check((await call("api/staff/501", 502, { action: "role", role: "ADMIN" })).status === 403, "a team lead can't make admins");
+  await call("api/oncall", ADMIN, { week: "this", tg_id: 501 });
+  check(((await call("api/staff", ADMIN)).data as any).oncall.current === 501, "on-call set from the app");
 }
 
 // parsing a real eTrade record shape (2026-11-29, photo removed)

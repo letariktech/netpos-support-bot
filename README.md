@@ -58,6 +58,7 @@ eTrade ትክክለኛውን መረጃ የሚመልሰው ከኢትዮጵያ በ
 | ነጋዴውን መጠበቅ | ⏳ እየጠበቅን — በ48 ሰዓት ካልመለሰ በራሱ ይዘጋል |
 | ማስተላለፍ | ⬆️ አስተላልፍ → L1 / L2 (EIMS, ምዝገባ, ሃርድዌር) / L3 / ሽያጭ |
 | መዝጋት | ✅ ዝጋ ወይም `/close` — ነጋዴው ⭐1–5 ይገመግማል |
+| **📊 Admin Mini App** | በቦቱ የግል chat `/admin` → "📊 Admin ክፈት" (ከዚያ በኋላ ከchat-ኡ ታች ያለው የmenu ቁልፍም ይከፍተዋል)፦ ዳሽቦርድ፣ ቲኬቶች (ፍለጋ፣ ታሪክ፣ ማስተላለፍ፣ መዝጋት)፣ ሰራተኞች (ማጽደቅ፣ ሚና መቀየር፣ ማስወገድ፣ ተረኛ መመደብ)። Admin ሁሉንም፤ Team Lead ከLead/Admin አስተዳደር በስተቀር። |
 | ቡድኑን ማየት | `/team` (Admin / Team Lead) |
 | ተረኛ መመደብ | `/oncall` (Admin / Team Lead) — ለዚህ ሳምንት |
 | የዕቃ template መላክ | በቲኬቱ topic ውስጥ `/template` → ዘርፉን ይምረጡ — ፋይሉ በቀጥታ ለነጋዴው ይላካል |
@@ -88,6 +89,8 @@ npm run dev           # local worker
 | `src/merchant.ts` | Language, role, menus, ticket wizard, lead capture, merchant → staff relay, ratings |
 | `src/staff.ts` | `/setup`, staff registration and approval, ticket buttons, escalation, staff → merchant relay, `/oncall`, `/team` |
 | `src/faq.ts` | Quick fixes: topics, articles (content lives here), step flow, "not solved" → ticket, `/faqstats` |
+| `src/webapp.ts` | Admin Mini App: Telegram initData sign-in, JSON API (`/api/*`), `/admin` command |
+| `src/webapp_html.ts` | The Mini App page served at `/app` |
 | `src/onboard.ts` | Stage 2 onboarding flow and `/etrade` diagnostic |
 | `src/etrade.ts` | eTrade lookup (tolerant parsing, 7-day cache, photos dropped) |
 | `src/sectors.ts` | 517 license codes → 22 sector families → item templates (generated) |

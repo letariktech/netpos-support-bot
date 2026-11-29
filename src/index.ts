@@ -5,6 +5,7 @@ import { registerMerchant } from "./merchant";
 import { ensureSchema } from "./schema";
 import { registerStaff } from "./staff";
 import { registerTemplates } from "./templates";
+import { handleWebApp, registerAdminCommand } from "./webapp";
 import type { Env } from "./types";
 import { adminIds } from "./util";
 
@@ -46,12 +47,22 @@ export function makeBot(env: Env): Bot {
       await reportError(env, err, `update ${kind}`);
     }
   });
+  registerAdminCommand(bot, env, db, () => db.setting("public_origin"));
   registerTemplates(bot, env, db);
   registerStaff(bot, env, db);
   registerMerchant(bot, env, db);
   // any button we don't recognise (e.g. from an old message): stop the loading spinner
   bot.on("callback_query", (ctx) => ctx.answerCallbackQuery());
   return bot;
+}
+
+/** The Worker's public address, needed to open the Admin Mini App from the bot */
+let knownOrigin: string | null = null;
+async function rememberOrigin(env: Env, origin: string) {
+  if (knownOrigin === origin || !origin.startsWith("https://")) return;
+  const db = new Db(env);
+  if ((await db.setting("public_origin")) !== origin) await db.setSetting("public_origin", origin);
+  knownOrigin = origin;
 }
 
 let cached: { token: string; handler: (req: Request) => Promise<Response> } | null = null;
@@ -80,6 +91,7 @@ async function ensureWebhook(env: Env, origin: string): Promise<string> {
     { command: "start", description: "ጀምር / Start" },
     { command: "myid", description: "የTelegram ID / My Telegram ID" },
     { command: "staff", description: "የሰራተኛ ምዝገባ / Staff registration" },
+    { command: "admin", description: "📊 Admin (ለAdmin / Team Lead)" },
   ]);
   const lines = [
     `Bot: @${me.username}`,
@@ -98,6 +110,9 @@ export default {
     const url = new URL(request.url);
     if (!env.BOT_TOKEN) return new Response("BOT_TOKEN secret is missing.", { status: 500 });
     await ensureSchema(env);
+    await rememberOrigin(env, url.origin);
+    // Admin Mini App page and its API
+    if (url.pathname === "/app" || url.pathname.startsWith("/api/")) return (await handleWebApp(request, env))!;
     if (request.method === "GET" && url.pathname === "/") {
       try {
         const db = new Db(env);

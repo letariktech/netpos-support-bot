@@ -1,0 +1,272 @@
+import { Api, Bot, InlineKeyboard } from "grammy";
+import { Db } from "./db";
+import { ROLE_LABEL, prioLabel } from "./i18n";
+import { closeTicket, pingRole, refreshSummary } from "./tickets";
+import type { Env, Role, Staff } from "./types";
+import { QUEUES, ROLES } from "./types";
+import { esc, weekStart } from "./util";
+import { ADMIN_HTML } from "./webapp_html";
+
+/**
+ * Admin Mini App: a Telegram Web App served by this Worker at /app, with a JSON API under /api/.
+ * Sign-in is Telegram's signed initData (no passwords). Admins have full access; team leads can do
+ * everything except manage leads/admins.
+ */
+
+const enc = new TextEncoder();
+
+async function hmac(key: ArrayBuffer | Uint8Array, msg: string): Promise<ArrayBuffer> {
+  const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return crypto.subtle.sign("HMAC", k, enc.encode(msg));
+}
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+/** Validates Telegram WebApp initData; returns the Telegram user id, or null */
+export async function verifyInitData(initData: string, botToken: string, maxAgeSec = 86400): Promise<number | null> {
+  if (!initData) return null;
+  const p = new URLSearchParams(initData);
+  const hash = p.get("hash");
+  if (!hash) return null;
+  p.delete("hash");
+  const check = [...p.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}=${v}`)
+    .join("\n");
+  const secret = await hmac(enc.encode("WebAppData"), botToken);
+  const calc = hex(await hmac(secret, check));
+  if (calc.length !== hash.length) return null;
+  let diff = 0;
+  for (let i = 0; i < calc.length; i++) diff |= calc.charCodeAt(i) ^ hash.charCodeAt(i);
+  if (diff !== 0) return null;
+  const authDate = Number(p.get("auth_date") ?? 0);
+  if (!authDate || Date.now() / 1000 - authDate > maxAgeSec) return null;
+  try {
+    const user = JSON.parse(p.get("user") ?? "{}") as { id?: number };
+    return user.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+
+const PRIVILEGED: Role[] = ["ADMIN", "LEAD"];
+/** Can `me` manage staff member `target` (and give them `newRole`)? */
+function canManage(me: Staff, target: Staff | null, newRole?: Role): boolean {
+  if (me.role === "ADMIN") return true;
+  if (me.role !== "LEAD") return false;
+  if (target && PRIVILEGED.includes(target.role)) return false;
+  if (newRole && PRIVILEGED.includes(newRole)) return false;
+  return true;
+}
+
+// Addis Ababa is UTC+3 with no DST: "today" starts at 21:00 UTC the day before
+const TODAY = "datetime('now','+3 hours','start of day','-3 hours')";
+
+export async function handleWebApp(request: Request, env: Env, apiOverride?: Api): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (url.pathname === "/app") {
+    return new Response(ADMIN_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+  if (!url.pathname.startsWith("/api/")) return null;
+
+  const uid = await verifyInitData(request.headers.get("X-Init-Data") ?? "", env.BOT_TOKEN);
+  if (!uid) return json({ error: "unauthorized" }, 401);
+  const db = new Db(env);
+  const me = await db.activeStaff(uid);
+  if (!me || !PRIVILEGED.includes(me.role)) return json({ error: "forbidden" }, 403);
+  const api = apiOverride ?? new Api(env.BOT_TOKEN);
+  const D = env.DB;
+  const path = url.pathname.slice(5); // after /api/
+  const body = request.method === "POST" ? ((await request.json().catch(() => ({}))) as Record<string, unknown>) : {};
+
+  try {
+    // ---------------- who am I ----------------
+    if (path === "me") return json({ id: me.tg_id, name: me.name, role: me.role, roleLabel: ROLE_LABEL[me.role], roleLabels: ROLE_LABEL });
+
+    // ---------------- dashboard ----------------
+    if (path === "dashboard") {
+      const one = async <T>(q: string, ...b: unknown[]) => (await D.prepare(q).bind(...b).first<T>())!;
+      const all = async <T>(q: string) => (await D.prepare(q).all<T>()).results;
+      const [byStatus, byQueue, byPrio] = await Promise.all([
+        all<{ k: string; n: number }>("SELECT status k, COUNT(*) n FROM tickets WHERE status != 'closed' GROUP BY status"),
+        all<{ k: string; n: number }>("SELECT queue k, COUNT(*) n FROM tickets WHERE status != 'closed' GROUP BY queue"),
+        all<{ k: string; n: number }>("SELECT priority k, COUNT(*) n FROM tickets WHERE status != 'closed' GROUP BY priority"),
+      ]);
+      const c = await one<Record<string, number | null>>(
+        `SELECT
+          (SELECT COUNT(*) FROM tickets WHERE status = 'new' AND first_response_at IS NULL AND sla_alert_level >= 1) AS sla_breached,
+          (SELECT COUNT(*) FROM tickets WHERE created_at >= ${TODAY}) AS today_created,
+          (SELECT COUNT(*) FROM tickets WHERE closed_at >= ${TODAY}) AS today_closed,
+          (SELECT COUNT(*) FROM tickets WHERE created_at >= datetime('now','-7 days')) AS week_created,
+          (SELECT COUNT(*) FROM tickets WHERE closed_at >= datetime('now','-7 days')) AS week_closed,
+          (SELECT ROUND(AVG((julianday(first_response_at) - julianday(created_at)) * 1440)) FROM tickets
+             WHERE first_response_at IS NOT NULL AND created_at >= datetime('now','-7 days')) AS avg_first_response_min,
+          (SELECT ROUND(AVG(rating), 1) FROM tickets WHERE rating IS NOT NULL AND closed_at >= datetime('now','-30 days')) AS avg_rating,
+          (SELECT COUNT(*) FROM tickets WHERE rating IS NOT NULL AND closed_at >= datetime('now','-30 days')) AS ratings,
+          (SELECT COUNT(*) FROM tickets WHERE kind = 'onboard' AND status != 'closed') AS onboarding_open,
+          (SELECT COUNT(*) FROM staff WHERE status = 'pending') AS staff_pending,
+          (SELECT COUNT(*) FROM staff WHERE status = 'active') AS staff_active,
+          (SELECT COUNT(*) FROM faq_events WHERE outcome = 'opened' AND created_at >= datetime('now','-30 days')) AS faq_opened,
+          (SELECT COUNT(*) FROM faq_events WHERE outcome = 'solved' AND created_at >= datetime('now','-30 days')) AS faq_solved`,
+      );
+      const oncall = await db.onCall(weekStart(Date.now()));
+      const oc = oncall ? await db.staff(oncall) : null;
+      return json({ byStatus, byQueue, byPrio, ...c, oncall: oc ? oc.name : null, roleLabels: ROLE_LABEL });
+    }
+
+    // ---------------- tickets ----------------
+    if (path === "tickets") {
+      const where: string[] = [];
+      const b: unknown[] = [];
+      const status = url.searchParams.get("status") ?? "open";
+      if (status === "open") where.push("t.status != 'closed'");
+      else if (status !== "all") (where.push("t.status = ?"), b.push(status));
+      const queue = url.searchParams.get("queue");
+      if (queue) (where.push("t.queue = ?"), b.push(queue));
+      const prio = url.searchParams.get("priority");
+      if (prio) (where.push("t.priority = ?"), b.push(prio));
+      const q = (url.searchParams.get("q") ?? "").trim();
+      if (q) {
+        const no = q.replace(/^NP-?/i, "");
+        if (/^\d{1,9}$/.test(no)) (where.push("t.id = ?"), b.push(Number(no)));
+        else (where.push("(t.tin LIKE ? OR t.branch LIKE ? OR u.first_name LIKE ?)"), b.push(`%${q}%`, `%${q}%`, `%${q}%`));
+      }
+      const rows = await D.prepare(
+        `SELECT t.id, t.kind, t.status, t.priority, t.queue, t.category, t.branch, t.tin, t.created_at, t.first_response_at,
+                t.sla_alert_level, t.rating, u.first_name AS merchant, s.name AS assignee
+         FROM tickets t LEFT JOIN users u ON u.tg_id = t.merchant_id LEFT JOIN staff s ON s.tg_id = t.assignee_id
+         ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY t.id DESC LIMIT 100`,
+      )
+        .bind(...b)
+        .all();
+      return json({ tickets: rows.results });
+    }
+
+    const tm = path.match(/^ticket\/(\d+)$/);
+    if (tm) {
+      const tk = await db.ticket(Number(tm[1]));
+      if (!tk) return json({ error: "not found" }, 404);
+      if (request.method === "POST") {
+        const action = String(body.action ?? "");
+        if (tk.status === "closed") return json({ error: "ቲኬቱ ተዘግቷል" }, 400);
+        if (action === "close") {
+          await closeTicket(api, db, tk, me.tg_id);
+          await db.event(tk.id, me.tg_id, "note", "closed from Admin app");
+        } else if (action === "escalate") {
+          const role = String(body.role ?? "") as Role;
+          if (!QUEUES.includes(role)) return json({ error: "bad role" }, 400);
+          await db.update(tk.id, { queue: role, assignee_id: null, status: "new" });
+          await db.event(tk.id, me.tg_id, "escalated", role);
+          const fresh = (await db.ticket(tk.id))!;
+          await refreshSummary(api, db, fresh);
+          await pingRole(api, db, fresh, role, `⬆️ ${esc(me.name)} ቲኬቱን ወደ <b>${ROLE_LABEL[role]}</b> አስተላልፏል (Admin app)። ${prioLabel(fresh.priority)}`);
+        } else return json({ error: "bad action" }, 400);
+      }
+      const t = (await db.ticket(tk.id))!;
+      const merchant = await db.user(t.merchant_id);
+      const assignee = t.assignee_id ? await db.staff(t.assignee_id) : null;
+      const events = (
+        await D.prepare(
+          `SELECT e.event, e.detail, e.created_at, COALESCE(s.name, u.first_name) AS actor
+           FROM ticket_events e LEFT JOIN staff s ON s.tg_id = e.actor_id LEFT JOIN users u ON u.tg_id = e.actor_id
+           WHERE e.ticket_id = ? ORDER BY e.id`,
+        )
+          .bind(t.id)
+          .all()
+      ).results;
+      return json({
+        ticket: t,
+        merchant: merchant ? { name: merchant.first_name, username: merchant.username, phone: merchant.phone, tin: merchant.tin, verified: merchant.verified } : null,
+        assignee: assignee?.name ?? null,
+        events,
+        queues: QUEUES.map((q) => ({ id: q, label: ROLE_LABEL[q] })),
+      });
+    }
+
+    // ---------------- staff ----------------
+    if (path === "staff" && request.method === "GET") {
+      const rows = (
+        await D.prepare(
+          `SELECT s.tg_id, s.name, s.username, s.role, s.status, s.created_at,
+             (SELECT COUNT(*) FROM tickets t WHERE t.assignee_id = s.tg_id AND t.status != 'closed') AS open_assigned,
+             (SELECT COUNT(*) FROM tickets t WHERE t.assignee_id = s.tg_id AND t.closed_at >= datetime('now','-30 days')) AS closed_30d,
+             (SELECT ROUND(AVG(t.rating), 1) FROM tickets t WHERE t.assignee_id = s.tg_id AND t.rating IS NOT NULL AND t.closed_at >= datetime('now','-30 days')) AS rating_30d
+           FROM staff s WHERE s.status != 'removed' ORDER BY s.status DESC, s.role, s.name`,
+        ).all()
+      ).results;
+      const thisWeek = weekStart(Date.now());
+      const nextWeek = weekStart(Date.now() + 7 * 86400000);
+      return json({
+        staff: rows,
+        me: me.tg_id,
+        myRole: me.role,
+        roles: ROLES.map((r) => ({ id: r, label: ROLE_LABEL[r] })),
+        oncall: { thisWeek, nextWeek, current: await db.onCall(thisWeek), next: await db.onCall(nextWeek) },
+      });
+    }
+
+    const sm = path.match(/^staff\/(\d+)$/);
+    if (sm && request.method === "POST") {
+      const id = Number(sm[1]);
+      const target = await db.staff(id);
+      if (!target) return json({ error: "not found" }, 404);
+      const action = String(body.action ?? "");
+      const newRole = body.role ? (String(body.role) as Role) : undefined;
+      if (newRole && !ROLES.includes(newRole)) return json({ error: "bad role" }, 400);
+      if (!canManage(me, target, newRole)) return json({ error: "Team Lead እና Admin-ን የሚያስተዳድረው Admin ብቻ ነው" }, 403);
+      if (id === me.tg_id && action !== "role") return json({ error: "ራስዎን መቀየር አይችሉም" }, 400);
+      const notify = (text: string) => api.sendMessage(id, text).catch(() => undefined);
+      if (action === "approve") {
+        await db.setStaffStatus(id, "active");
+        await notify(`✅ እንኳን ደህና መጡ! ሚናዎ፦ ${ROLE_LABEL[target.role]}። እባክዎ የሰፖርት group-ኡን ይቀላቀሉ።`);
+      } else if (action === "reject") {
+        await db.setStaffStatus(id, "removed");
+        await notify("❌ የምዝገባ ጥያቄዎ አልተቀበለም።");
+      } else if (action === "remove") {
+        await db.setStaffStatus(id, "removed");
+        await notify("ℹ️ ከNetPOS የሰፖርት ቡድን ተወግደዋል።");
+      } else if (action === "role" && newRole) {
+        if (id === me.tg_id && me.role === "ADMIN" && newRole !== "ADMIN") return json({ error: "የራስዎን Admin ሚና መቀየር አይችሉም" }, 400);
+        await D.prepare("UPDATE staff SET role = ? WHERE tg_id = ?").bind(newRole, id).run();
+        await notify(`ℹ️ ሚናዎ ተቀይሯል፦ ${ROLE_LABEL[newRole]}`);
+      } else return json({ error: "bad action" }, 400);
+      return json({ ok: true });
+    }
+
+    if (path === "oncall" && request.method === "POST") {
+      const week = body.week === "next" ? weekStart(Date.now() + 7 * 86400000) : weekStart(Date.now());
+      const id = Number(body.tg_id);
+      const s = await db.staff(id);
+      if (!s || s.status !== "active") return json({ error: "ሰራተኛው አልተገኘም" }, 400);
+      await db.setOnCall(week, id);
+      await api.sendMessage(id, `📟 ለሳምንቱ (${week}) ተረኛ ሆነው ተመድበዋል። ከስራ ሰዓት ውጭ የሚመጡ P1 ቲኬቶች ለእርስዎ ይደርሳሉ።`).catch(() => undefined);
+      return json({ ok: true });
+    }
+
+    return json({ error: "not found" }, 404);
+  } catch (e) {
+    console.error("webapp api error", path, e);
+    return json({ error: String(e).slice(0, 200) }, 500);
+  }
+}
+
+/** /admin in the bot: opens the Mini App (admins and team leads) */
+export function registerAdminCommand(bot: Bot, env: Env, db: Db, origin: () => Promise<string | null>) {
+  bot.chatType("private").command("admin", async (ctx) => {
+    const st = await db.activeStaff(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!st || !PRIVILEGED.includes(st.role)) return;
+    const o = await origin();
+    if (!o) return void (await ctx.reply("የWorker አድራሻው ገና አልታወቀም፤ የWorker አድራሻውን አንድ ጊዜ በbrowser ይክፈቱ።"));
+    const url = `${o}/app`;
+    await ctx.reply("📊 <b>NetPOS Admin</b>\nዳሽቦርድ፣ ቲኬቶችና ሰራተኞች፦", {
+      parse_mode: "HTML",
+      reply_markup: new InlineKeyboard().webApp("📊 Admin ክፈት", url),
+    });
+    // also put it on the chat's menu button for quick access
+    await ctx.api.setChatMenuButton({ chat_id: ctx.chat.id, menu_button: { type: "web_app", text: "📊 Admin", web_app: { url } } }).catch(() => undefined);
+  });
+  void env;
+}
+
