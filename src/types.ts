@@ -87,6 +87,7 @@ export interface OnboardDraft {
   name?: string;
   manager?: string;
   address?: string;
+  licenseValidTo?: string;
   phones?: string[]; // eTrade phones (last 9 digits)
   licenses?: { code: string; name: string }[];
   dup?: boolean; // TIN already registered by another Telegram account

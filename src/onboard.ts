@@ -7,6 +7,13 @@ import { openTicketTopic } from "./tickets";
 import type { Env, Session, User } from "./types";
 import { esc, ticketNo } from "./util";
 
+/** dd/mm/yyyy (Gregorian, as eTrade returns it) is before today */
+function licenseExpired(d: string): boolean {
+  const [dd, mm, yyyy] = d.split("/").map(Number);
+  if (!dd || !mm || !yyyy) return false;
+  return new Date(Date.UTC(yyyy, mm - 1, dd)).getTime() < Date.now();
+}
+
 const TEMPLATE_BASE = "https://raw.githubusercontent.com/letariktech/netpos-support-bot/main/templates/";
 
 /**
@@ -97,6 +104,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
       `eTrade: <b>${r.status}</b>${r.error ? ` (${esc(r.error)})` : ""}`,
       `ስም: ${esc(r.name ?? "—")}`,
       `ሥራ አስኪያጅ: ${esc(r.manager ?? "—")}`,
+      `ፈቃድ እስከ: ${esc(r.licenseValidTo ?? "—")}${r.licenseValidTo && licenseExpired(r.licenseValidTo) ? " ⚠️ አልፏል" : ""}`,
       `ስልኮች: ${r.phones.map((p) => "0" + p).join(", ") || "—"}`,
       `ፈቃዶች: ${r.licenses.map((l) => `${l.code} ${esc(l.name)}`).join("; ") || "—"}`,
       `የፈቃድ ቁጥሮች: ${esc(r.licenseNos.join(", ") || "—")}`,
@@ -167,7 +175,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
         ctx.api.editMessageText(u.tg_id, wait.message_id, txt, { reply_markup: kb, ...(html ? { parse_mode: "HTML" as const } : {}) });
 
       if (r.status === "found") {
-        s.ob = { ...s.ob, source: "etrade", name: r.name ?? tin, manager: r.manager, address: r.address };
+        s.ob = { ...s.ob, source: "etrade", name: r.name ?? tin, manager: r.manager, address: r.address, licenseValidTo: r.licenseValidTo };
         await db.saveSession(u.tg_id, s);
         const body = t(u.lang, "obFound", {
           name: esc(r.name ?? "—"),
@@ -240,6 +248,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
       `🔐 ${status}`,
       ob.dup ? "⚠️ ይህ TIN ቀደም ሲል በሌላ Telegram አካውንት ተመዝግቧል" : "",
       ob.manager ? `👔 ሥራ አስኪያጅ (eTrade): ${ob.manager}` : "",
+      ob.licenseValidTo ? `📅 ፈቃድ የታደሰው እስከ: ${ob.licenseValidTo}${licenseExpired(ob.licenseValidTo) ? " ⚠️ ጊዜው አልፏል — ፈቃዱን ያረጋግጡ" : ""}` : "",
       `📱 Telegram ስልክ: ${ob.phone ?? "—"}`,
       ob.phones?.length ? `☎️ eTrade ስልኮች: ${ob.phones.map((p) => "0" + p).join(", ")}` : "",
       lic.length ? `📜 ፈቃዶች: ${lic.join("; ")}` : "",

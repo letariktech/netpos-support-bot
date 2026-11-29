@@ -26,6 +26,7 @@ export interface EtradeResult {
   licenses: License[];
   licenseNos: string[];
   address?: string;
+  licenseValidTo?: string; // latest "RenewedTo" date (dd/mm/yyyy) across the business's licenses
   raw?: string; // cleaned JSON for staff (no photos)
   error?: string;
 }
@@ -74,6 +75,7 @@ export function parseEtrade(data: unknown): Omit<EtradeResult, "status" | "raw">
   const licenses = new Map<string, License>();
   const licenseNos = new Set<string>();
   const addr: string[] = [];
+  const validTo: string[] = [];
 
   walk(data, (key, value, parent) => {
     const k = key.toLowerCase();
@@ -92,6 +94,7 @@ export function parseEtrade(data: unknown): Omit<EtradeResult, "status" | "raw">
         else names.push(s);
       }
       if (/(licen[cs]e).*(no|num)/.test(k) && s.length >= 4) licenseNos.add(s);
+      if (/^(renewedto|expirydate|validto|expiredate)$/.test(k) && /\d{1,2}\/\d{1,2}\/\d{4}/.test(s)) validTo.push(s);
       if (/^(region|zone|sub.?city|woreda|kebele|city|town|house.?no|address|location)(name)?(amh|am|en|eng)?$/.test(k) && /[\p{L}\d]/u.test(s)) addr.push(s);
       if (/^(code|subgroup.?code|category.?code|licen[cs]e.?code)$/.test(k) && /^\d{5}$/.test(s)) {
         const nameField = Object.entries(parent).find(([pk, pv]) => /name|desc/i.test(pk) && typeof pv === "string")?.[1] as string | undefined;
@@ -100,8 +103,13 @@ export function parseEtrade(data: unknown): Omit<EtradeResult, "status" | "raw">
     }
   });
 
+  // dd/mm/yyyy → sortable
+  const key = (d: string) => d.split("/").reverse().map((x) => x.padStart(2, "0")).join("");
+  validTo.sort((a, b) => key(b).localeCompare(key(a)));
   return {
-    name: names[0],
+    // prefer the Amharic trade name when there is one
+    name: names.find((n) => /[\u1200-\u137F]/.test(n)) ?? names[0],
+    licenseValidTo: validTo[0],
     manager: managers[0],
     phones: [...phones],
     licenses: [...licenses.values()],

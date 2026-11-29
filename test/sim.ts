@@ -228,6 +228,19 @@ check(t3 && t3.branch === "Hana Boutique" && /eTrade አልመለሰም/.test(t3
 check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === OB3), "fashion template sent");
 check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22, "a template for every sector family");
 
+// parsing a real eTrade record shape (2026-11-29, photo removed)
+{
+  const { parseEtrade } = await import("../src/etrade");
+  const real = { registration: { Tin: "0098579349", BusinessName: "MATRIX HOSPITALITY PLC", BusinessNameAmh: "ሜትሪክስ ሆቴል ኃላ የተ የግ ማህበር",
+    AssociateShortInfos: [{ Position: null, ManagerName: "ዳንኤል  ይስሐቅ ", ManagerNameEng: "DANIEL  YISHAK ", MobilePhone: "+251 911 22 33 44", RegularPhone: null }],
+    Businesses: [{ OwnerTIN: "0098579349", TradeNameAmh: "ሜትሪክስ ሆቴል ኃላ የተ የግ ማህበር", TradesName: "MATRIX HOSPITALITY PLC",
+      LicenceNumber: "AACATB/14/670/50469393/2018", RenewedFrom: "13/11/2018", RenewedTo: "30/10/2019", SubGroups: [{ Code: 64112, Description: "የሆቴል አገልግሎት" }] }] } };
+  const p = parseEtrade(real);
+  check(p.name === "ሜትሪክስ ሆቴል ኃላ የተ የግ ማህበር" && p.manager === "ዳንኤል  ይስሐቅ", "real eTrade: Amharic name, manager");
+  check(p.licenses[0]?.code === "64112" && p.licenseNos[0] === "AACATB/14/670/50469393/2018" && p.licenseValidTo === "30/10/2019", "real eTrade: license code, number, expiry");
+  check(p.phones.includes("911223344"), "real eTrade: manager phone");
+}
+
 // self-migration on an empty database
 const fresh = makeD1(false);
 await ensureSchema({ DB: fresh } as any);
