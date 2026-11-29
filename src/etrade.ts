@@ -148,7 +148,12 @@ async function getOnce(url: string, referer: string): Promise<Got> {
     if (!r.ok) return { ok: false, notFound: false, error: `HTTP ${r.status} ${peek}` };
     if (!text.trim() || text.trim() === "null") return { ok: false, notFound: true, error: "empty" };
     try {
-      return { ok: true, data: JSON.parse(text) };
+      const data = JSON.parse(text) as { isError?: boolean; message?: string } | null;
+      // eTrade's own server errors come back as 200 with isError (e.g. its database is down)
+      if (data && typeof data === "object" && data.isError) {
+        return { ok: false, notFound: false, error: `eTrade server error: ${String(data.message ?? "").slice(0, 80)}` };
+      }
+      return { ok: true, data };
     } catch {
       return { ok: false, notFound: false, error: "not JSON: " + peek };
     }

@@ -198,6 +198,18 @@ const t2b = D1.raw.prepare("SELECT * FROM tickets WHERE kind='onboard' AND merch
 check(t2b && /በእጅ ያረጋግጡ/.test(t2b.note) && /በሌላ Telegram/.test(t2b.note), "mismatch + duplicate TIN flagged for manual check");
 check((D1.raw.prepare("SELECT verified FROM users WHERE tg_id=?").get(OB2) as any).verified === 0, "not verified");
 
+// eTrade answering with its own server error → treated as unavailable, not "not found"
+(globalThis as any).fetch = ((orig) => async (url: string) =>
+  String(url).includes("GetRegistrationInfoByTin/0055555555")
+    ? new Response(JSON.stringify({ message: "Cannot open database", isError: true, data: null }))
+    : orig(url))((globalThis as any).fetch);
+await send(cmd(33, "Sami", "/start"));
+await send(cb(33, "Sami", "lang:am"));
+await send(cb(33, "Sami", "role:lead"));
+calls.length = 0;
+await send(priv(33, "Sami", { text: "0055555555" }));
+check(calls.some((c) => /eTrade አሁን ምላሽ/.test(c.p.text ?? "")) && !calls.some((c) => /አልተገኘም/.test(c.p.text ?? "")), "eTrade server error → manual path, not 'TIN not found'");
+
 // eTrade down → manual details, sector picked from list
 etradeMode = "down";
 const OB3 = 32;
