@@ -152,7 +152,7 @@ let etradeMode: "ok" | "down" = "ok";
 const fetchLog: string[] = [];
 (globalThis as any).fetch = async (url: string) => {
   fetchLog.push(String(url));
-  if (String(url).includes("raw.githubusercontent.com")) return new Response(new Uint8Array([1, 2, 3]));
+  if (String(url).includes("raw.githubusercontent.com") || String(url).includes("github.com/rustdesk")) return new Response(new Uint8Array([1, 2, 3]));
   if (etradeMode === "down") throw new Error("connect timeout");
   if (String(url).includes("GetRegistrationInfoByTin/0099887766")) {
     return new Response(JSON.stringify({
@@ -545,15 +545,20 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check((D1.raw.prepare("SELECT value FROM settings WHERE key=?").get("remote:" + rt.id) as any).value.includes('"consent"'), "someone else can't consent for the merchant");
   await send(cb(R, "Meron", `rm:yes:${rt.id}`));
   check(/ኮምፒውተር/.test(last("editMessageText")!.p.text) || last("editMessageText")!.p.reply_markup.inline_keyboard.flat().some((b: any) => b.callback_data === `rm:dev:${rt.id}:win`), "device choice after consent");
+  calls.length = 0;
   await send(cb(R, "Meron", `rm:dev:${rt.id}:android`));
-  check(/play\.google\.com/.test(last("editMessageText")!.p.text) && /Accept/.test(last("editMessageText")!.p.text), "Android instructions with Accept explained");
+  check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === R), "RustDesk file sent in the chat for the chosen device");
+  check(/\.apk/.test(last("editMessageText")!.p.text) && /Password/.test(last("editMessageText")!.p.text), "Android steps ask for ID and password");
+  check(last("editMessageText")!.p.reply_markup.inline_keyboard.flat().some((b: any) => b.callback_data === `rm:alt:${rt.id}:android_old`), "older-tablet build offered");
   await send(priv(R, "Meron", { text: "hello" }));
   check(/ቁጥሮች ብቻ/.test(last("sendMessage")!.p.text), "non-ID text → asks for the number");
-  calls.length = 0;
   const idMsg = priv(R, "Meron", { text: "123 456 789" }); await send(idMsg);
-  const dm = calls.find((c) => c.m === "sendMessage" && c.p.chat_id === STAFF && /123 456 789/.test(c.p.text));
+  check(/Password/.test(last("sendMessage")!.p.text), "ID alone → asks for the password");
+  calls.length = 0;
+  await send(priv(R, "Meron", { text: "ab12cd" }));
+  const dm = calls.find((c) => c.m === "sendMessage" && c.p.chat_id === STAFF && /123 456 789/.test(c.p.text) && /ab12cd/.test(c.p.text));
   check(dm && dm.p.reply_markup.inline_keyboard[0][0].callback_data === `rm:done:${rt.id}`, "ID sent privately to the staff member, with a done button");
-  check(!calls.some((c) => c.p.chat_id === GROUP && /123/.test(c.p.text ?? "")), "the ID never appears in the group");
+  check(!calls.some((c) => c.p.chat_id === GROUP && /123|ab12cd/.test(c.p.text ?? "")), "ID and password never appear in the group");
   check((D1.raw.prepare("SELECT COUNT(*) n FROM cleanup WHERE message_id IN (?, ?)").get(idMsg.message.message_id, (dm as any) ? 0 : -1) as any).n >= 1 && (D1.raw.prepare("SELECT COUNT(*) n FROM cleanup WHERE chat_id=?").get(STAFF) as any).n >= 1, "ID messages scheduled for deletion (merchant + staff)");
   calls.length = 0;
   await send(cb(STAFF, "Abebe", `rm:done:${rt.id}`));
@@ -571,8 +576,19 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   (env as any).RUSTDESK_ID_SERVER = "remote.mposmaster.com"; (env as any).RUSTDESK_KEY = "ABCKEY=";
   await send(cb(STAFF, "Abebe", `t:remote:${rt.id}`, { id: GROUP, type: "supergroup", is_forum: true }));
   await send(cb(R, "Meron", `rm:yes:${rt.id}`));
+  calls.length = 0;
   await send(cb(R, "Meron", `rm:dev:${rt.id}:win`));
-  check(/remote\.mposmaster\.com/.test(last("editMessageText")!.p.text) && /ABCKEY=/.test(last("editMessageText")!.p.text), "own RustDesk server shown when configured");
+  check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === R), "Windows file sent");
+  check(!/ID server/.test(last("editMessageText")!.p.text), "own server: Windows needs no manual setup (built into the file name)");
+  // one message with both
+  calls.length = 0;
+  await send(priv(R, "Meron", { text: "987 654 321 Zx9q2w" }));
+  check(calls.some((c) => c.p.chat_id === STAFF && /987 654 321/.test(c.p.text ?? "") && /Zx9q2w/.test(c.p.text ?? "")), "ID and password in one message also work");
+  await send(cb(STAFF, "Abebe", `rm:done:${rt.id}`));
+  await send(cb(STAFF, "Abebe", `t:remote:${rt.id}`, { id: GROUP, type: "supergroup", is_forum: true }));
+  await send(cb(R, "Meron", `rm:yes:${rt.id}`));
+  await send(cb(R, "Meron", `rm:dev:${rt.id}:android`));
+  check(/remote\.mposmaster\.com/.test(last("editMessageText")!.p.text) && /ABCKEY=/.test(last("editMessageText")!.p.text), "own server: Android steps include it");
   (env as any).RUSTDESK_ID_SERVER = ""; (env as any).RUSTDESK_KEY = "";
   await send(cmd(R, "Meron", "/start"));
   // the same quick fix failing twice → remote help suggested on the ticket
