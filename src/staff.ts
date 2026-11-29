@@ -1,7 +1,8 @@
 import { Bot, InlineKeyboard } from "grammy";
 import type { Db } from "./db";
 import { ROLE_LABEL, prioLabel } from "./i18n";
-import { closeTicket, escalateKeyboard, pingRole, refreshSummary, relayToMerchant, staffKeyboard } from "./tickets";
+import { scheduleDelete } from "./cleanup";
+import { clearPing, closeTicket, escalateKeyboard, pingRole, refreshSummary, relayToMerchant, staffKeyboard } from "./tickets";
 import { QUEUES, type Env, type Role } from "./types";
 import { esc, nowDb, personLink, weekStart } from "./util";
 
@@ -16,8 +17,9 @@ export function registerStaff(bot: Bot, env: Env, db: Db) {
       return void (await ctx.reply("⚠️ ይህ group Topics የበራለት supergroup መሆን አለበት (Group settings → Topics)።"));
     }
     await db.setSetting("staff_group_id", String(ctx.chat.id));
+    await ctx.deleteMessage().catch(() => undefined);
     await ctx.reply(
-      "✅ ይህ group የNetPOS የሰፖርት group ሆኖ ተመዝግቧል።\nእያንዳንዱ ቲኬት እዚህ የራሱ topic ያገኛል። ቦቱ admin ሆኖ 'Manage topics' እና 'Pin messages' ፈቃድ ሊኖረው ይገባል።",
+      "✅ ይህ group የNetPOS የሰፖርት group ሆኖ ተመዝግቧል።\nእያንዳንዱ ቲኬት እዚህ የራሱ topic ያገኛል። ቦቱ admin ሆኖ 'Manage topics'፣ 'Pin messages'፣ 'Delete messages' እና 'Invite users via link' ፈቃዶች ሊኖሩት ይገባል።",
     );
   });
 
@@ -116,6 +118,7 @@ export function registerStaff(bot: Bot, env: Env, db: Db) {
       await db.update(tk.id, { assignee_id: s.tg_id, status: "taken" });
       await db.markFirstResponse(tk);
       await db.event(tk.id, s.tg_id, "taken");
+      await clearPing(ctx.api, db, tk);
       await ctx.answerCallbackQuery("👤 ይዘውታል");
       await say(`👤 ${esc(s.name)} ቲኬቱን ይዞታል።`);
     } else if (action === "wait") {
@@ -169,13 +172,15 @@ export function registerStaff(bot: Bot, env: Env, db: Db) {
     if (!tk) return;
     const s = await db.activeStaff(ctx.from.id, ctx.from.first_name, ctx.from.username);
     if (!s) {
-      await ctx.reply("⚠️ መልእክቱ ለነጋዴው አልተላከም፤ መጀመሪያ ቦቱን ከፍተው /staff በማለት ይመዝገቡ።", {
+      const w = await ctx.reply("⚠️ መልእክቱ ለነጋዴው አልተላከም፤ መጀመሪያ ቦቱን ከፍተው /staff በማለት ይመዝገቡ።", {
         reply_parameters: { message_id: ctx.message.message_id },
       });
+      await scheduleDelete(db, ctx.chat.id, w.message_id, 60);
       return;
     }
     if (tk.status === "closed") {
-      await ctx.reply("🔒 ቲኬቱ ተዘግቷል፤ መልእክቱ አልተላከም።", { reply_parameters: { message_id: ctx.message.message_id } });
+      const w = await ctx.reply("🔒 ቲኬቱ ተዘግቷል፤ መልእክቱ አልተላከም።", { reply_parameters: { message_id: ctx.message.message_id } });
+      await scheduleDelete(db, ctx.chat.id, w.message_id, 60);
       return;
     }
     const hasMedia = !text;
@@ -194,6 +199,7 @@ export function registerStaff(bot: Bot, env: Env, db: Db) {
     if (tk.status === "new") {
       changes.status = "taken";
       changes.assignee_id = s.tg_id;
+      await clearPing(ctx.api, db, tk);
     }
     if (Object.keys(changes).length) {
       await db.update(tk.id, changes);
@@ -209,6 +215,7 @@ export function registerStaff(bot: Bot, env: Env, db: Db) {
     const s = await db.activeStaff(ctx.from.id, ctx.from.first_name, ctx.from.username);
     const tk = await db.ticketByTopic(threadId);
     if (!s || !tk || tk.status === "closed") return;
+    await ctx.deleteMessage().catch(() => undefined);
     await ctx.reply(`✅ በ${esc(s.name)} ተዘግቷል።`, { parse_mode: "HTML" });
     await closeTicket(ctx.api, db, tk, s.tg_id);
   });

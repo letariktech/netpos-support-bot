@@ -82,6 +82,7 @@ export function registerTemplates(bot: Bot, _env: Env, db: Db) {
     if (!st || !topic) return;
     const tk = await db.ticketByTopic(topic);
     if (!tk) return void (await ctx.reply("ይህን በቲኬት topic ውስጥ ይጠቀሙ።"));
+    await ctx.deleteMessage().catch(() => undefined);
     const m = await db.user(tk.merchant_id);
     const known = m?.family ? famById(m.family) : undefined;
     const kb = familyKeyboard("am", `tpl:s:${tk.id}:`);

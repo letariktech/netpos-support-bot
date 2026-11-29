@@ -4,6 +4,7 @@ import { lastAttempts, licenseFamilies, lookupTin, phoneKey, type EtradeResult }
 import { t } from "./i18n";
 import { FAMILIES, familyOf, type Family } from "./sectors";
 import { sendTemplate } from "./templates";
+import { cbMsg, flush, track } from "./cleanup";
 import { openTicketTopic } from "./tickets";
 import type { Env, Session, User } from "./types";
 import { esc, ticketNo } from "./util";
@@ -31,7 +32,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     const u = await me(ctx);
     await ctx.answerCallbackQuery();
     await db.setKind(u.tg_id, "lead");
-    await db.saveSession(u.tg_id, { step: "ob_tin", ob: {} });
+    await db.saveSession(u.tg_id, { step: "ob_tin", ob: {}, trash: [cbMsg(ctx)!].filter(Boolean) });
     await ctx.editMessageText(t(u.lang, "obAskTin"), {
       parse_mode: "HTML",
       reply_markup: new InlineKeyboard().text(t(u.lang, "obNoTin"), "ob:notin").row().text(t(u.lang, "btnCancel"), "m:cancel"),
@@ -42,14 +43,18 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
   bot.callbackQuery("ob:notin", async (ctx) => {
     const u = await me(ctx);
     await ctx.answerCallbackQuery();
-    await db.saveSession(u.tg_id, { step: "lead_name", lead: {} });
+    const s0 = await db.session(u.tg_id);
+    track(s0, cbMsg(ctx));
+    await db.saveSession(u.tg_id, { step: "lead_name", lead: {}, trash: s0.trash });
     await ctx.editMessageText(t(u.lang, "leadName"), { parse_mode: "HTML", reply_markup: cancelKb(u) });
   });
 
   bot.callbackQuery("ob:no", async (ctx) => {
     const u = await me(ctx);
     await ctx.answerCallbackQuery();
-    await db.saveSession(u.tg_id, { step: "ob_tin", ob: {} });
+    const s0 = await db.session(u.tg_id);
+    track(s0, cbMsg(ctx));
+    await db.saveSession(u.tg_id, { step: "ob_tin", ob: {}, trash: s0.trash });
     await ctx.editMessageText(t(u.lang, "obRetypeTin"), { reply_markup: cancelKb(u) });
   });
 
@@ -58,6 +63,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     await ctx.answerCallbackQuery();
     const s = await db.session(u.tg_id);
     if (!s.ob?.tin) return;
+    track(s, cbMsg(ctx));
     await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => undefined);
     await askPhone(ctx, u, s);
   });
@@ -69,6 +75,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     if (!s.ob?.tin) return;
     s.ob.source = "manual";
     s.step = "ob_name";
+    track(s, cbMsg(ctx));
     await db.saveSession(u.tg_id, s);
     await ctx.editMessageText(t(u.lang, "obAskName"), { reply_markup: cancelKb(u) });
   });
@@ -79,7 +86,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     const f = familyOf(ctx.match[1]);
     const s = await db.session(u.tg_id);
     if (!f || !s.ob?.tin) return;
-    await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => undefined);
+    track(s, cbMsg(ctx));
     await finish(ctx, u, s, f, ctx.match[1]);
   });
 
@@ -89,7 +96,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     const f = FAMILIES.find((x) => x.id === Number(ctx.match[1]));
     const s = await db.session(u.tg_id);
     if (!f || !s.ob?.tin) return;
-    await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => undefined);
+    track(s, cbMsg(ctx));
     await finish(ctx, u, s, f);
   });
 
@@ -128,11 +135,12 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
 
   async function askPhone(ctx: Context, u: User, s: Session) {
     s.step = "ob_phone";
-    await db.saveSession(u.tg_id, s);
-    await ctx.reply(t(u.lang, "obAskPhone"), {
+    const q = await ctx.reply(t(u.lang, "obAskPhone"), {
       parse_mode: "HTML",
       reply_markup: new Keyboard().requestContact(t(u.lang, "sharePhone")).resized().oneTime(),
     });
+    track(s, q.message_id);
+    await db.saveSession(u.tg_id, s);
   }
 
   async function askSector(ctx: Context, u: User, s: Session) {
@@ -140,13 +148,15 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     if (fams.length === 1) return finish(ctx, u, s, fams[0].family, fams[0].license.code);
     if (fams.length > 1) {
       const kb = InlineKeyboard.from(fams.slice(0, 10).map((x) => [InlineKeyboard.text(`${x.license.name}`.slice(0, 60), `ob:lic:${x.license.code}`)]));
-      return void (await ctx.reply(t(u.lang, "obPickLicense"), { reply_markup: kb }));
+      track(s, (await ctx.reply(t(u.lang, "obPickLicense"), { reply_markup: kb })).message_id);
+      return void (await db.saveSession(u.tg_id, s));
     }
     const rows = [];
     for (let i = 0; i < FAMILIES.length; i += 2) {
       rows.push(FAMILIES.slice(i, i + 2).map((f) => InlineKeyboard.text((u.lang === "am" ? f.am : f.en).slice(0, 40), `ob:fam:${f.id}`)));
     }
-    await ctx.reply(t(u.lang, "obPickFamily"), { reply_markup: InlineKeyboard.from(rows) });
+    track(s, (await ctx.reply(t(u.lang, "obPickFamily"), { reply_markup: InlineKeyboard.from(rows) })).message_id);
+    await db.saveSession(u.tg_id, s);
   }
 
   function licenseLines(r: EtradeResult): string {
@@ -158,16 +168,20 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
   async function onMessage(ctx: Context, u: User, s: Session): Promise<boolean> {
     const msg = ctx.message!;
     const text = msg.text?.trim();
+    if (["ob_tin", "ob_name", "ob_phone"].includes(s.step ?? "")) track(s, msg.message_id); // typed answers go when the flow ends
 
     if (s.step === "ob_tin") {
       const tin = (text ?? "").replace(/\s/g, "");
       if (!/^\d{10}$/.test(tin)) {
-        await ctx.reply(t(u.lang, "badTin"), {
+        const q = await ctx.reply(t(u.lang, "badTin"), {
           reply_markup: new InlineKeyboard().text(t(u.lang, "obNoTin"), "ob:notin").row().text(t(u.lang, "btnCancel"), "m:cancel"),
         });
+        track(s, q.message_id);
+        await db.saveSession(u.tg_id, s);
         return true;
       }
       const wait = await ctx.reply(t(u.lang, "obSearching"));
+      track(s, wait.message_id);
       const r = await lookupTin(env, tin);
       const dup = await db.tinTakenByOther(tin, u.tg_id);
       s.ob = { tin, dup, phones: r.phones, licenses: r.licenses.map((l) => ({ code: l.code, name: l.name })) };
@@ -194,14 +208,15 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
           await edit(t(u.lang, "obNotFound"), new InlineKeyboard().text(t(u.lang, "obManualBtn"), "ob:manual").row().text(t(u.lang, "btnCancel"), "m:cancel"));
         } else {
           await edit(t(u.lang, "obUnavailable"), cancelKb(u));
-          await ctx.reply(t(u.lang, "obAskName"), { reply_markup: cancelKb(u) });
+          track(s, (await ctx.reply(t(u.lang, "obAskName"), { reply_markup: cancelKb(u) })).message_id);
+          await db.saveSession(u.tg_id, s);
         }
       }
       return true;
     }
 
     if (s.step === "ob_name") {
-      if (!text) return true;
+      if (!text) return void (await db.saveSession(u.tg_id, s)), true;
       s.ob = { ...s.ob, name: text.slice(0, 100) };
       await askPhone(ctx, u, s);
       return true;
@@ -210,9 +225,11 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     if (s.step === "ob_phone") {
       const c = msg.contact;
       if (!c || c.user_id !== u.tg_id) {
-        await ctx.reply(t(u.lang, "obUseButton"), {
+        const q = await ctx.reply(t(u.lang, "obUseButton"), {
           reply_markup: new Keyboard().requestContact(t(u.lang, "sharePhone")).resized().oneTime(),
         });
+        track(s, q.message_id);
+        await db.saveSession(u.tg_id, s);
         return true;
       }
       const key = phoneKey(c.phone_number);
@@ -223,7 +240,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
       await db.saveSession(u.tg_id, s);
       await db.setPhone(u.tg_id, c.phone_number.slice(0, 20));
       const note = s.ob.dup ? t(u.lang, "obDup") : verified ? t(u.lang, "obVerified") : t(u.lang, "obNotVerified");
-      await ctx.reply(note, { reply_markup: { remove_keyboard: true } });
+      track(s, (await ctx.reply(note, { reply_markup: { remove_keyboard: true } })).message_id);
       await askSector(ctx, u, s);
       return true;
     }
@@ -232,6 +249,7 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
 
   async function finish(ctx: Context, u: User, s: Session, fam: Family, licenseCode?: string) {
     const ob = s.ob!;
+    await flush(ctx.api, u.tg_id, s); // questions, typed answers, the eTrade card — the result message below replaces them
     await db.clearSession(u.tg_id);
     await db.setTin(u.tg_id, ob.tin!);
     await db.setVerified(u.tg_id, !!ob.verified);
@@ -281,7 +299,9 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
     }
     const home = new InlineKeyboard().text(t(u.lang, "btnBack"), "m:menu");
     if (!ok) return void (await ctx.reply(t(u.lang, "serviceDown", { phone: env.SUPPORT_PHONE })));
-    await ctx.reply(t(u.lang, "obDone", { no: ticketNo(tk.id) }), { parse_mode: "HTML", reply_markup: home });
+    const verifiedNote = ob.dup ? t(u.lang, "obDup") : ob.verified ? t(u.lang, "obVerified") : t(u.lang, "obNotVerified");
+    const who = ob.name ? `🏢 <b>${esc(ob.name)}</b> · TIN <code>${esc(ob.tin)}</code>\n${esc(verifiedNote)}\n\n` : "";
+    await ctx.reply(who + t(u.lang, "obDone", { no: ticketNo(tk.id) }), { parse_mode: "HTML", reply_markup: home });
     await sendTemplate(ctx.api, db, u.tg_id, u.lang, fam);
   }
 

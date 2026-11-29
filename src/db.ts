@@ -234,6 +234,21 @@ export class Db {
     ).results;
   }
 
+  // ---------- delayed message deletion ----------
+  async scheduleCleanup(chatId: number, messageId: number, afterSeconds: number) {
+    await this.d
+      .prepare("INSERT INTO cleanup (chat_id, message_id, delete_at) VALUES (?, ?, datetime('now', ?))")
+      .bind(chatId, messageId, `+${afterSeconds} seconds`)
+      .run();
+  }
+  async dueCleanup(): Promise<{ id: number; chat_id: number; message_id: number }[]> {
+    return (await this.d.prepare("SELECT id, chat_id, message_id FROM cleanup WHERE delete_at <= datetime('now') LIMIT 200").all<{ id: number; chat_id: number; message_id: number }>()).results;
+  }
+  async doneCleanup(ids: number[]) {
+    if (!ids.length) return;
+    await this.d.prepare(`DELETE FROM cleanup WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).run();
+  }
+
   async cleanupSessions(days: number) {
     await this.d.prepare("DELETE FROM sessions WHERE updated_at <= datetime('now', ?)").bind(`-${days} days`).run();
   }

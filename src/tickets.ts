@@ -84,10 +84,22 @@ export async function pingRole(api: Api, db: Db, tk: Ticket, role: Role, text: s
     const ids = backup.length ? backup.map((s) => ({ id: s.tg_id, name: s.name })) : (await db.approverIds()).map((id) => ({ id, name: "Admin" }));
     mentions = `<i>(${ROLE_LABEL[role]} ገና ሰራተኛ የለውም)</i> ${ids.map((x) => personLink(x.id, x.name)).join(" ")}`;
   }
-  await api.sendMessage(gid, `${text}\n${mentions}`, {
+  const sent = await api.sendMessage(gid, `${text}\n${mentions}`, {
     parse_mode: "HTML",
     message_thread_id: tk.topic_id,
   });
+  // one live ping per ticket: the previous one goes, this one goes once someone takes the ticket
+  if (tk.ping_msg_id) await api.deleteMessage(gid, tk.ping_msg_id).catch(() => undefined);
+  await db.update(tk.id, { ping_msg_id: sent.message_id });
+  tk.ping_msg_id = sent.message_id;
+}
+
+/** Someone took the ticket: the "new ticket" ping has done its job */
+export async function clearPing(api: Api, db: Db, tk: Ticket) {
+  if (!tk.ping_msg_id) return;
+  const gid = await db.groupId();
+  if (gid) await api.deleteMessage(gid, tk.ping_msg_id).catch(() => undefined);
+  await db.update(tk.id, { ping_msg_id: null });
 }
 
 /** Creates the forum topic and summary for a new ticket, copies the merchant's messages, notifies people */

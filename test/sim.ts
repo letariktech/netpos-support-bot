@@ -371,6 +371,71 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check(((await call("api/staff", ADMIN)).data as any).oncall.current === 501, "on-call set from the app");
 }
 
+// ---------- tidy chats ----------
+{
+  const G = 45;
+  const cbm = (data: string, msgId: number) => ({ update_id: uid++, callback_query: { id: String(uid), from: user(G, "Meron"), chat_instance: "x", data, message: { message_id: msgId, date: 0, chat: { id: G, type: "private" }, text: "x" } } });
+  const deleted = () => allCalls.filter((c) => c.m === "deleteMessages" && c.p.chat_id === G).flatMap((c) => c.p.message_ids).concat(allCalls.filter((c) => c.m === "deleteMessage" && c.p.chat_id === G).map((c) => c.p.message_id));
+  const start1 = cmd(G, "Meron", "/start");
+  await send(start1);
+  await send(cbm("lang:am", 300));
+  await send(cbm("role:merchant", 300));
+  check(deleted().includes(start1.message.message_id), "/start command removed from the chat");
+  await send(cbm("m:ticket", 300));
+  await send(cbm("tk:cat:HW", 300));
+  const tinMsg = priv(G, "Meron", { text: "0011112222" }); await send(tinMsg);
+  const brMsg = priv(G, "Meron", { text: "Merkato" }); await send(brMsg);
+  const prioPrompt = last("sendMessage")!;
+  await send(cbm("tk:p:P3", 900));
+  const descMsg = priv(G, "Meron", { text: "ፕሪንተሩ አያትምም" }); await send(descMsg);
+  await send(cbm("tk:send", 901));
+  const del = deleted();
+  check(del.includes(tinMsg.message.message_id) && del.includes(brMsg.message.message_id), "typed TIN and branch removed after the ticket is sent");
+  check(del.includes(300) && del.includes(900), "wizard questions removed");
+  check(!del.includes(descMsg.message.message_id), "the problem description stays");
+  check(/NP-/.test(last("sendMessage")!.p.text), "ticket confirmation stays (sent after cleanup)");
+  void prioPrompt;
+  check(allCalls.some((c) => c.m === "deleteMessages" && c.p.chat_id === 30 && c.p.message_ids.length >= 4), "registration: questions, typed answers and the eTrade card removed at the end");
+  check(allCalls.some((c) => c.m === "sendMessage" && c.p.chat_id === 30 && /ጣዕም ካፌና ሬስቶራንት/.test(c.p.text) && /NP-/.test(c.p.text)), "registration result keeps the business name and ticket number");
+  // only one menu
+  const before = deleted().length;
+  await send(cmd(G, "Meron", "/start"));
+  const menuMsg = allCalls.filter((c) => c.m === "sendMessage" && c.p.chat_id === G && /NP-/.test(c.p.text ?? "")).pop();
+  check(deleted().length > before, "a new /start removes the previous menu");
+  void menuMsg;
+  // quick fix solved → full solution kept + fresh menu
+  calls.length = 0;
+  await send(cbm("faq:a:print", 700));
+  await send(cbm("faq:ok:print:2", 700));
+  const kept = calls.find((c) => c.m === "editMessageText" && c.p.message_id === 700 && /<b>1\.<\/b>/.test(c.p.text) && /<b>4\.<\/b>/.test(c.p.text));
+  check(kept && !kept.p.reply_markup, "solved quick fix: the full solution stays in the chat");
+  check(calls.some((c) => c.m === "sendMessage" && c.p.reply_markup?.inline_keyboard?.flat().some((b: any) => b.callback_data === "m:faq")), "…and a fresh menu follows");
+  // not solved → solution kept, ticket questions as new messages
+  calls.length = 0;
+  await send(cbm("faq:a:nosale", 710));
+  await send(cbm("faq:no:nosale:4", 710));
+  check(calls.some((c) => c.m === "editMessageText" && c.p.message_id === 710 && /<b>4\.<\/b>/.test(c.p.text)), "not solved: solution kept");
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === G && /ሰራተኛ ያግዝዎታል/.test(c.p.text)), "…ticket questions come as new messages");
+  await send(cbm("m:cancel", 711));
+  // group: ping removed once taken, commands removed, warnings scheduled
+  const pt = D1.raw.prepare("SELECT * FROM tickets WHERE merchant_id=? ORDER BY id DESC").get(G) as any;
+  check(pt.ping_msg_id, "new-ticket ping remembered");
+  calls.length = 0;
+  await send(grp(STAFF, "Abebe", { text: "እያየሁት ነው", message_thread_id: pt.topic_id, is_topic_message: true }));
+  check(calls.some((c) => c.m === "deleteMessage" && c.p.chat_id === GROUP && c.p.message_id === pt.ping_msg_id), "ping removed when a staff member replies (takes it)");
+  calls.length = 0;
+  const tplCmd = grp(STAFF, "Abebe", { text: "/template", entities: [{ type: "bot_command", offset: 0, length: 9 }], message_thread_id: pt.topic_id, is_topic_message: true });
+  await send(tplCmd);
+  check(calls.some((c) => c.m === "deleteMessage" && c.p.message_id === tplCmd.message.message_id), "/template command removed from the topic");
+  await send(grp(77, "Random", { text: "hello", message_thread_id: pt.topic_id, is_topic_message: true }));
+  const sched = D1.raw.prepare("SELECT * FROM cleanup").all() as any[];
+  check(sched.length >= 1, "warning scheduled for deletion");
+  D1.raw.exec("UPDATE cleanup SET delete_at = datetime('now','-1 minute')");
+  calls.length = 0;
+  await runScheduled(env, cronApi);
+  check(calls.some((c) => c.m === "deleteMessage" && c.p.chat_id === GROUP) && !(D1.raw.prepare("SELECT 1 FROM cleanup").get()), "cron deletes due messages");
+}
+
 // parsing a real eTrade record shape (2026-11-29, photo removed)
 {
   const { parseEtrade } = await import("../src/etrade");
@@ -390,7 +455,7 @@ await ensureSchema({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
 check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
-check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "5", "schema version 5");
+check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "6", "schema version 6");
 // upgrade from a v1 database
 const v1 = makeD1(false);
 v1.raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));

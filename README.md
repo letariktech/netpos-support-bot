@@ -31,7 +31,7 @@ Worker → **Settings → Variables and Secrets → Add** → Type: **Secret**�
 
 ### 5. የሰፖርት group
 1. Group Settings → **Topics** ያብሩ።
-2. ቦቱን **admin** ያድርጉት፤ "Manage topics" እና "Pin messages" ፈቃዶችን ይስጡት።
+2. ቦቱን **admin** ያድርጉት፤ "Manage topics"፣ "Pin messages"፣ "Delete messages" እና "Invite users via link" ፈቃዶችን ይስጡት።
 3. በgroup ውስጥ `/setup` ይጻፉ (Admin ወይም Team Lead)።
 
 ### 6. ሰራተኞች
@@ -73,6 +73,12 @@ eTrade ትክክለኛውን መረጃ የሚመልሰው ከኢትዮጵያ በ
 **SLA (የመጀመሪያ መልስ):** 🔴 P1 15 ደቂቃ · 🟠 P2 1 ሰዓት · 🟢 P3 4 ሰዓት — በስራ ሰዓት (ሰኞ–ቅዳሜ 8:00–19:00)። ካለፈ → Team Lead፣ በእጥፍ ካለፈ → Admin። ከሰዓት ውጭ P1 → ተረኛው ሰራተኛ፣ በ15 ደቂቃ ካልተያዘ → Team Lead።
 
 ---
+
+## ንጹህ chat
+
+- **በነጋዴው chat፦** የሂደት ጥያቄዎችና ነጋዴው የጻፋቸው TIN/ብራንች/ስልክ ሂደቱ ሲያልቅ (ወይም ሲሰረዝ) ይጠፋሉ፤ አንድ ማውጫ ብቻ ይቀራል። የሚቀሩት፦ የቲኬት ማረጋገጫ፣ የችግሩ መግለጫ፣ የሰራተኞች መልሶች፣ ሙሉ የፈጣን መፍትሄ ደረጃዎች፣ template ፋይሎች፣ የምዝገባ ውጤት።
+- **በgroup ውስጥ፦** "📣 አዲስ ቲኬት" ማሳወቂያ ቲኬቱ ሲያዝ ይጠፋል፤ `/template`፣ `/close`፣ `/setup` ትዕዛዞች ይጠፋሉ፤ "⚠️" ማስጠንቀቂያዎች ከጥቂት ደቂቃ በኋላ ይጠፋሉ። ለዚህ ቦቱ "Delete messages" ፈቃድ ያስፈልገዋል።
+- Telegram ማጥፋት የሚፈቅደው በ48 ሰዓት ውስጥ ብቻ ነው።
 
 ## ፈጣን መፍትሄ መጨመር ወይም ማስተካከል
 

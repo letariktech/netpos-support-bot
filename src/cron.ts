@@ -60,6 +60,14 @@ export async function runScheduled(env: Env, apiOverride?: Api): Promise<void> {
   }
 
   // 3. Housekeeping
+  // delayed deletions (warnings etc.); Telegram only allows deleting for 48 hours, so old rows are dropped too
+  try {
+    const due = await db.dueCleanup();
+    for (const d of due) await api.deleteMessage(d.chat_id, d.message_id).catch(() => undefined);
+    await db.doneCleanup(due.map((d) => d.id));
+  } catch (e) {
+    console.log("cleanup failed", String(e));
+  }
   await db.cleanupSessions(7);
 
   // Weekly reminder (Monday 08:00–08:05) to set the on-call person if none is set

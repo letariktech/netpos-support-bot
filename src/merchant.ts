@@ -1,6 +1,7 @@
 import { Bot, Context, InlineKeyboard, Keyboard } from "grammy";
 import type { Db } from "./db";
 import { CATEGORIES, SECTORS, catLabel, prioLabel, t } from "./i18n";
+import { cbMsg, flush, rememberMenu, track } from "./cleanup";
 import { registerFaq } from "./faq";
 import { registerOnboarding } from "./onboard";
 import { openTicketTopic, refreshSummary, reopenTicket } from "./tickets";
@@ -40,22 +41,30 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     return db.upsertUser(ctx.from!.id, ctx.from!.first_name, ctx.from!.username);
   }
 
+  /** Shows the main menu (or the role menu), editing the current message when possible. Only one menu stays in the chat. */
   async function showHome(ctx: Context, u: User, edit = false) {
     const opts = { parse_mode: "HTML" as const };
-    if (u.kind === "merchant") {
-      const text = t(u.lang, "mainMenu");
-      if (edit) await ctx.editMessageText(text, { ...opts, reply_markup: mainMenu(u.lang) }).catch(() => ctx.reply(text, { ...opts, reply_markup: mainMenu(u.lang) }));
-      else await ctx.reply(text, { ...opts, reply_markup: mainMenu(u.lang) });
-    } else {
-      const text = t(u.lang, "welcome");
-      if (edit) await ctx.editMessageText(text, { ...opts, reply_markup: roleMenu(u.lang) }).catch(() => ctx.reply(text, { ...opts, reply_markup: roleMenu(u.lang) }));
-      else await ctx.reply(text, { ...opts, reply_markup: roleMenu(u.lang) });
+    const text = t(u.lang, u.kind === "merchant" ? "mainMenu" : "welcome");
+    const kb = u.kind === "merchant" ? mainMenu(u.lang) : roleMenu(u.lang);
+    const id = edit ? cbMsg(ctx) : undefined;
+    if (id && (await ctx.editMessageText(text, { ...opts, reply_markup: kb }).then(() => true).catch(() => false))) {
+      return rememberMenu(ctx.api, db, u.tg_id, id);
     }
+    const sent = await ctx.reply(text, { ...opts, reply_markup: kb });
+    await rememberMenu(ctx.api, db, u.tg_id, sent.message_id);
+  }
+
+  /** Ends the current flow: deletes its prompts and typed answers (except `keep`) and clears the session */
+  async function endFlow(ctx: Context, u: User, keep?: number) {
+    const s = await db.session(u.tg_id);
+    await flush(ctx.api, u.tg_id, s, keep);
+    await db.clearSession(u.tg_id);
   }
 
   priv.command("start", async (ctx) => {
     const u = await me(ctx);
-    await db.clearSession(u.tg_id);
+    await endFlow(ctx, u);
+    await ctx.deleteMessage().catch(() => undefined); // the "/start" itself
     const isNew = !u.kind;
     if (isNew) {
       await ctx.reply(t("am", "chooseLang"), {
@@ -101,7 +110,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
 
   bot.callbackQuery(["m:menu", "m:cancel"], async (ctx) => {
     const u = await me(ctx);
-    await db.clearSession(u.tg_id);
+    await endFlow(ctx, u, cbMsg(ctx));
     await ctx.answerCallbackQuery(ctx.callbackQuery.data === "m:cancel" ? t(u.lang, "cancelled") : undefined);
     await showHome(ctx, u, true);
   });
@@ -133,21 +142,29 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     const kb = new InlineKeyboard();
     CATEGORIES.forEach((c) => kb.text(c[u.lang], `tk:cat:${c.id}`).row());
     kb.text(t(u.lang, "btnCancel"), "m:cancel");
-    await db.saveSession(u.tg_id, { draft: {} });
+    await db.saveSession(u.tg_id, { draft: {}, trash: [cbMsg(ctx)!].filter(Boolean) });
     await ctx.editMessageText(t(u.lang, "ticketStep1"), { parse_mode: "HTML", reply_markup: kb });
   });
+
+  /** Edits the wizard message (button press) or sends a new one (after typed input); either way it's tracked for cleanup */
+  async function step(ctx: Context, u: User, s: Session, edit: boolean, text: string, kb: InlineKeyboard, html = true) {
+    const opts = { reply_markup: kb, ...(html ? { parse_mode: "HTML" as const } : {}) };
+    if (edit && cbMsg(ctx)) {
+      await ctx.editMessageText(text, opts);
+      track(s, cbMsg(ctx));
+    } else {
+      track(s, (await ctx.reply(text, opts)).message_id);
+    }
+    await db.saveSession(u.tg_id, s);
+  }
 
   async function askTin(ctx: Context, u: User, s: Session, edit: boolean) {
     if (u.tin) {
       const kb = new InlineKeyboard().text(t(u.lang, "yes"), "tk:tinok").text(t(u.lang, "changeTin"), "tk:tinnew").row().text(t(u.lang, "btnCancel"), "m:cancel");
-      const text = t(u.lang, "useTin", { tin: esc(u.tin) });
-      edit ? await ctx.editMessageText(text, { parse_mode: "HTML", reply_markup: kb }) : await ctx.reply(text, { parse_mode: "HTML", reply_markup: kb });
+      await step(ctx, u, s, edit, t(u.lang, "useTin", { tin: esc(u.tin) }), kb);
     } else {
       s.step = "tin";
-      await db.saveSession(u.tg_id, s);
-      edit
-        ? await ctx.editMessageText(t(u.lang, "askTin"), { parse_mode: "HTML", reply_markup: cancelKb(u.lang) })
-        : await ctx.reply(t(u.lang, "askTin"), { parse_mode: "HTML", reply_markup: cancelKb(u.lang) });
+      await step(ctx, u, s, edit, t(u.lang, "askTin"), cancelKb(u.lang));
     }
   }
 
@@ -155,23 +172,19 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     const list = await db.branches(u.tg_id);
     if (!list.length) {
       s.step = "branch_new";
-      await db.saveSession(u.tg_id, s);
-      const text = t(u.lang, "typeBranch");
-      edit ? await ctx.editMessageText(text, { reply_markup: cancelKb(u.lang) }) : await ctx.reply(text, { reply_markup: cancelKb(u.lang) });
-      return;
+      return step(ctx, u, s, edit, t(u.lang, "typeBranch"), cancelKb(u.lang), false);
     }
     if (list.length === 1) {
       s.draft = { ...s.draft, branch: list[0] };
-      await db.saveSession(u.tg_id, s);
-      return askPriority(ctx, u, edit);
+      return askPriority(ctx, u, s, edit);
     }
     const kb = new InlineKeyboard();
     list.slice(0, 20).forEach((b, i) => kb.text(b, `tk:br:${i}`).row());
     kb.text(t(u.lang, "newBranch"), "tk:brnew").row().text(t(u.lang, "btnCancel"), "m:cancel");
-    edit ? await ctx.editMessageText(t(u.lang, "askBranch"), { reply_markup: kb }) : await ctx.reply(t(u.lang, "askBranch"), { reply_markup: kb });
+    await step(ctx, u, s, edit, t(u.lang, "askBranch"), kb, false);
   }
 
-  async function askPriority(ctx: Context, u: User, edit: boolean) {
+  async function askPriority(ctx: Context, u: User, s: Session, edit: boolean) {
     const kb = new InlineKeyboard()
       .text(t(u.lang, "p1"), "tk:p:P1")
       .row()
@@ -180,9 +193,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       .text(t(u.lang, "p3"), "tk:p:P3")
       .row()
       .text(t(u.lang, "btnCancel"), "m:cancel");
-    edit
-      ? await ctx.editMessageText(t(u.lang, "askPriority"), { parse_mode: "HTML", reply_markup: kb })
-      : await ctx.reply(t(u.lang, "askPriority"), { parse_mode: "HTML", reply_markup: kb });
+    await step(ctx, u, s, edit, t(u.lang, "askPriority"), kb);
   }
 
   // quick fixes: "not solved" continues into this wizard with the problem already filled in
@@ -192,14 +203,13 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       const kb = new InlineKeyboard();
       CATEGORIES.forEach((c) => kb.text(c[u.lang], `tk:cat:${c.id}`).row());
       kb.text(t(u.lang, "btnCancel"), "m:cancel");
-      await db.saveSession(u.tg_id, { draft });
-      return void (await ctx.editMessageText(t(u.lang, "ticketStep1"), { parse_mode: "HTML", reply_markup: kb }));
+      const s0: Session = { draft };
+      return step(ctx, u, s0, false, t(u.lang, "ticketStep1"), kb);
     }
     const s: Session = { draft };
-    await db.saveSession(u.tg_id, s);
-    await ctx.editMessageText(t(u.lang, "faqTicketIntro"));
+    track(s, (await ctx.reply(t(u.lang, "faqTicketIntro"))).message_id);
     await askTin(ctx, u, s, false);
-  });
+  }, (ctx, u) => showHome(ctx, u)); // after "solved": a fresh menu under the kept solution
 
   bot.callbackQuery(/^tk:cat:(\w+)$/, async (ctx) => {
     const u = await me(ctx);
@@ -231,8 +241,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     const list = await db.branches(u.tg_id);
     const s = await db.session(u.tg_id);
     s.draft = { ...s.draft, branch: list[Number(ctx.match[1])] };
-    await db.saveSession(u.tg_id, s);
-    await askPriority(ctx, u, true);
+    await askPriority(ctx, u, s, true);
   });
 
   bot.callbackQuery("tk:brnew", async (ctx) => {
@@ -240,8 +249,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     await ctx.answerCallbackQuery();
     const s = await db.session(u.tg_id);
     s.step = "branch_new";
-    await db.saveSession(u.tg_id, s);
-    await ctx.editMessageText(t(u.lang, "typeBranch"), { reply_markup: cancelKb(u.lang) });
+    await step(ctx, u, s, true, t(u.lang, "typeBranch"), cancelKb(u.lang), false);
   });
 
   bot.callbackQuery(/^tk:p:(P[123])$/, async (ctx) => {
@@ -250,11 +258,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     const s = await db.session(u.tg_id);
     s.draft = { ...s.draft, priority: ctx.match[1] as Priority, msgs: [] };
     s.step = "desc";
-    await db.saveSession(u.tg_id, s);
-    await ctx.editMessageText(t(u.lang, "askDesc"), {
-      parse_mode: "HTML",
-      reply_markup: new InlineKeyboard().text(t(u.lang, "btnSend"), "tk:send").text(t(u.lang, "btnCancel"), "m:cancel"),
-    });
+    await step(ctx, u, s, true, t(u.lang, "askDesc"), new InlineKeyboard().text(t(u.lang, "btnSend"), "tk:send").text(t(u.lang, "btnCancel"), "m:cancel"));
   });
 
   bot.callbackQuery("tk:send", async (ctx) => {
@@ -266,7 +270,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       return;
     }
     await ctx.answerCallbackQuery();
-    await db.clearSession(u.tg_id);
+    await endFlow(ctx, u); // the wizard's questions and typed answers go; the problem description stays
     const cat = CATEGORIES.find((c) => c.id === d.category);
     const tk = await db.createTicket({
       merchant_id: u.tg_id,
@@ -284,14 +288,14 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     } catch (e) {
       console.log("openTicketTopic failed", String(e));
     }
-    await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => undefined);
     if (!ok) {
       await ctx.reply(t(u.lang, "serviceDown", { phone: env.SUPPORT_PHONE }));
       return;
     }
     let msg = t(u.lang, "created", { no: ticketNo(tk.id) });
     if (!isWorkingTime(Date.now())) msg += "\n\n" + t(u.lang, tk.priority === "P1" ? "afterHoursP1" : "afterHours");
-    await ctx.reply(msg, { parse_mode: "HTML", reply_markup: mainMenu(u.lang) });
+    const done = await ctx.reply(msg, { parse_mode: "HTML", reply_markup: mainMenu(u.lang) });
+    await rememberMenu(ctx.api, db, u.tg_id, done.message_id);
   });
 
   // ---------- lead (new business) ----------
@@ -300,7 +304,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     await ctx.answerCallbackQuery();
     const s = await db.session(u.tg_id);
     const sector = SECTORS.find((x) => x.id === ctx.match[1]);
-    await db.clearSession(u.tg_id);
+    await endFlow(ctx, u, cbMsg(ctx));
     const tk = await db.createTicket({
       merchant_id: u.tg_id,
       kind: "lead",
@@ -357,21 +361,24 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     if (await onboarding.onMessage(ctx, u, s)) return;
     if (s.step === "tin") {
       const tin = (text ?? "").replace(/\s/g, "");
-      if (!/^\d{10}$/.test(tin)) return void (await ctx.reply(t(u.lang, "badTin"), { reply_markup: cancelKb(u.lang) }));
+      track(s, ctx.message.message_id);
+      if (!/^\d{10}$/.test(tin)) {
+        track(s, (await ctx.reply(t(u.lang, "badTin"), { reply_markup: cancelKb(u.lang) })).message_id);
+        return void (await db.saveSession(u.tg_id, s));
+      }
       await db.setTin(u.tg_id, tin);
       s.draft = { ...s.draft, tin };
       s.step = undefined;
-      await db.saveSession(u.tg_id, s);
       return askBranch(ctx, { ...u, tin }, s, false);
     }
     if (s.step === "branch_new") {
       if (!text) return;
       const name = text.slice(0, 60);
+      track(s, ctx.message.message_id);
       await db.addBranch(u.tg_id, name);
       s.draft = { ...s.draft, branch: name };
       s.step = undefined;
-      await db.saveSession(u.tg_id, s);
-      return askPriority(ctx, u, false);
+      return askPriority(ctx, u, s, false);
     }
     if (s.step === "desc") {
       const msgs = s.draft?.msgs ?? [];
@@ -380,10 +387,12 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       await db.saveSession(u.tg_id, s);
       // one acknowledgement per message keeps albums quiet enough
       if (msgs.length === 1 || text) {
-        await ctx.reply(t(u.lang, "descGot", { n: msgs.length }), {
+        const ack = await ctx.reply(t(u.lang, "descGot", { n: msgs.length }), {
           parse_mode: "HTML",
           reply_markup: new InlineKeyboard().text(t(u.lang, "btnSend"), "tk:send").text(t(u.lang, "btnCancel"), "m:cancel"),
         });
+        track(s, ack.message_id);
+        await db.saveSession(u.tg_id, s);
       }
       return;
     }
@@ -391,10 +400,11 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       if (!text) return;
       s.lead = { ...s.lead, name: text.slice(0, 80) };
       s.step = "lead_phone";
-      await db.saveSession(u.tg_id, s);
-      await ctx.reply(t(u.lang, "leadPhone"), {
+      const q = await ctx.reply(t(u.lang, "leadPhone"), {
         reply_markup: new Keyboard().requestContact(t(u.lang, "sharePhone")).resized().oneTime(),
       });
+      track(s, ctx.message.message_id, q.message_id);
+      await db.saveSession(u.tg_id, s);
       return;
     }
     if (s.step === "lead_phone") {
@@ -403,10 +413,11 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       await db.setPhone(u.tg_id, phone.slice(0, 20));
       s.lead = { ...s.lead, phone };
       s.step = undefined;
-      await db.saveSession(u.tg_id, s);
       const kb = InlineKeyboard.from(SECTORS.map((x) => [InlineKeyboard.text(x[u.lang], `lead:sec:${x.id}`)]));
-      await ctx.reply("✔️", { reply_markup: { remove_keyboard: true } });
+      const ok = await ctx.reply("✔️", { reply_markup: { remove_keyboard: true } });
       await ctx.reply(t(u.lang, "leadSector"), { reply_markup: kb });
+      track(s, ctx.message.message_id, ok.message_id);
+      await db.saveSession(u.tg_id, s);
       return;
     }
 
@@ -434,7 +445,9 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
         return;
       }
     }
-    if (u.kind === "merchant") await ctx.reply(t(u.lang, "noOpenHint"), { reply_markup: mainMenu(u.lang) });
-    else await showHome(ctx, u);
+    if (u.kind === "merchant") {
+      const hint = await ctx.reply(t(u.lang, "noOpenHint"), { reply_markup: mainMenu(u.lang) });
+      await rememberMenu(ctx.api, db, u.tg_id, hint.message_id);
+    } else await showHome(ctx, u);
   });
 }

@@ -171,12 +171,19 @@ export const ready = () => ARTICLES.filter((a) => a.ready && a.steps.length);
 const article = (id: string) => ARTICLES.find((a) => a.id === id && a.ready && a.steps.length);
 const tx = (l: L, lang: Lang) => l[lang] ?? l.am;
 
+/** The whole fix in one message — what stays in the merchant's chat to come back to later */
+export function fullSolution(a: Article, lang: Lang): string {
+  const steps = a.steps.map((st, i) => `<b>${i + 1}.</b> ${tx(st, lang)}`).join("\n\n");
+  return `📌 <b>${esc(tx(a.title, lang))}</b>\n\n${steps}`;
+}
+
 export function registerFaq(
   bot: Bot,
   _env: Env,
   db: Db,
   me: (ctx: Context) => Promise<User>,
   startTicket: (ctx: Context, u: User, draft: Draft) => Promise<void>,
+  afterFix: (ctx: Context, u: User) => Promise<void>,
 ) {
   const log = (a: string, u: number, outcome: string, step: number) =>
     db.faqEvent(a, u, outcome, step).catch((e) => console.log("faq log failed", String(e)));
@@ -243,10 +250,12 @@ export function registerFaq(
     const a = article(ctx.match[1]);
     await ctx.answerCallbackQuery({ text: "👍" });
     if (a) await log(a.id, u.tg_id, "solved", Number(ctx.match[2]));
-    await ctx.editMessageText(t(u.lang, "faqGlad"), {
+    // the message becomes the complete solution and stays in the chat; a fresh menu follows
+    await ctx.editMessageText(a ? `${fullSolution(a, u.lang)}\n\n✅ ${t(u.lang, "faqGlad")}` : t(u.lang, "faqGlad"), {
       parse_mode: "HTML",
-      reply_markup: new InlineKeyboard().text(t(u.lang, "btnFaq"), "m:faq").row().text(t(u.lang, "btnBack"), "m:menu"),
+      link_preview_options: { is_disabled: true },
     });
+    await afterFix(ctx, u);
   });
 
   bot.callbackQuery(/^faq:no:(\w+):(\d+)$/, async (ctx) => {
@@ -256,6 +265,8 @@ export function registerFaq(
     if (!a) return showTopics(ctx, u);
     const n = Number(ctx.match[2]);
     await log(a.id, u.tg_id, "not_solved", n);
+    // keep the full solution in the chat; the ticket questions come as new messages below it
+    await ctx.editMessageText(fullSolution(a, u.lang), { parse_mode: "HTML", link_preview_options: { is_disabled: true } }).catch(() => undefined);
     await startTicket(ctx, u, {
       category: a.category,
       queue: a.queue,
@@ -269,6 +280,7 @@ export function registerFaq(
     await ctx.answerCallbackQuery();
     const tp = TOPICS.find((x) => x.id === ctx.match[1]);
     if (tp) await log(`topic:${tp.id}`, u.tg_id, "not_listed", 0);
+    await ctx.deleteMessage().catch(() => undefined); // the topic list; the ticket questions follow as new messages
     await startTicket(ctx, u, tp ? { category: topicCategory(tp.id), faq: `ርዕስ፦ ${tx(tp.title, "am")} — ችግሩ በፈጣን መፍትሄዎች ውስጥ የለም` } : {});
   });
 

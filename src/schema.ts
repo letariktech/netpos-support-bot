@@ -56,7 +56,16 @@ async function migrateV5(env: Env) {
   ).run();
 }
 
-export const SCHEMA_VERSION = "5";
+/** Tidy chats: delayed deletions, and the "new ticket" ping to remove once taken */
+async function migrateV6(env: Env) {
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS cleanup ( id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, delete_at TEXT NOT NULL )`,
+  ).run();
+  const cols = ((await env.DB.prepare("PRAGMA table_info(tickets)").all<{ name: string }>()).results ?? []).map((c) => c.name);
+  if (!cols.includes("ping_msg_id")) await env.DB.prepare("ALTER TABLE tickets ADD COLUMN ping_msg_id INTEGER").run();
+}
+
+export const SCHEMA_VERSION = "6";
 
 export async function ensureSchema(env: Env): Promise<void> {
   if (ready) return;
@@ -75,7 +84,8 @@ export async function ensureSchema(env: Env): Promise<void> {
   if (version !== "2") await migrateV2(env);
   if (!["3", "4"].includes(version ?? "")) await migrateV3(env);
   if (version !== "4") await migrateV4(env);
-  await migrateV5(env);
+  if (version !== "5") await migrateV5(env);
+  await migrateV6(env);
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   )

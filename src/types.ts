@@ -63,6 +63,7 @@ export interface Ticket {
   sla_alert_level: number;
   rating: number | null;
   note: string | null;
+  ping_msg_id?: number | null; // the "new ticket" ping in the topic, deleted once someone takes it
 }
 
 export interface Draft {
@@ -111,4 +112,5 @@ export interface Session {
   draft?: Draft;
   lead?: LeadDraft;
   ob?: OnboardDraft;
+  trash?: number[]; // prompts and typed answers to delete when the flow ends
 }
