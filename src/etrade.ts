@@ -111,34 +111,46 @@ export function parseEtrade(data: unknown): Omit<EtradeResult, "status" | "raw">
 
 type Got = { ok: true; data: unknown } | { ok: false; notFound: boolean; error: string };
 
+/** Every HTTP attempt of the last lookup, shown by /etrade for troubleshooting */
+export let lastAttempts: string[] = [];
+
+// eTrade only answers requests that look like they come from its own checker page
+const REFERERS = ["https://etrade.gov.et/business-license-checker", "https://etrade.gov.et/", "http://etrade.gov.et/business-license-checker"];
+
 async function getJson(path: string): Promise<Got> {
   let last: Got = { ok: false, notFound: false, error: "no attempt" };
   for (const base of BASES) {
-    last = await getOnce(base + path);
-    if (last.ok || last.notFound) return last;
-    last = { ...last, error: `${base.split(":")[0]}: ${last.error}` };
+    for (const ref of REFERERS) {
+      last = await getOnce(base + path, ref);
+      lastAttempts.push(`${base.split(":")[0]} · ref ${ref.replace(/^https?:\/\/etrade\.gov\.et/, "") || "/"} → ${last.ok ? "OK" : last.error}`);
+      if (last.ok || last.notFound) return last;
+      // TLS / network failures won't change with another referer
+      if (!/^HTTP 4/.test(last.error)) break;
+    }
   }
   return last;
 }
 
-async function getOnce(url: string): Promise<Got> {
+async function getOnce(url: string, referer: string): Promise<Got> {
   try {
     const r = await fetch(url, {
       headers: {
         Accept: "application/json, text/plain, */*",
-        "User-Agent": "Mozilla/5.0 (NetPOS support bot)",
-        Referer: "https://etrade.gov.et/business-license-checker",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+        Referer: referer,
+        Origin: new URL(referer).origin,
       },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (r.status === 404 || r.status === 204) return { ok: false, notFound: true, error: `HTTP ${r.status}` };
-    if (!r.ok) return { ok: false, notFound: false, error: `HTTP ${r.status}` };
     const text = await r.text();
+    const peek = text.replace(/\s+/g, " ").slice(0, 60);
+    if (r.status === 404 || r.status === 204) return { ok: false, notFound: true, error: `HTTP ${r.status} ${peek}` };
+    if (!r.ok) return { ok: false, notFound: false, error: `HTTP ${r.status} ${peek}` };
     if (!text.trim() || text.trim() === "null") return { ok: false, notFound: true, error: "empty" };
     try {
       return { ok: true, data: JSON.parse(text) };
     } catch {
-      return { ok: false, notFound: false, error: "not JSON: " + text.slice(0, 80) };
+      return { ok: false, notFound: false, error: "not JSON: " + peek };
     }
   } catch (e) {
     return { ok: false, notFound: false, error: String(e).slice(0, 120) };
@@ -156,6 +168,7 @@ export async function lookupTin(env: Env, tin: string, useCache = true): Promise
     }
   }
 
+  lastAttempts = [];
   const main = await getJson(`/Registration/GetRegistrationInfoByTin/${tin}/am`);
   if (!main.ok) {
     return { status: main.notFound ? "notfound" : "unavailable", phones: [], licenses: [], licenseNos: [], error: main.error };

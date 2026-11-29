@@ -1,6 +1,6 @@
 import { Bot, Context, InlineKeyboard, InputFile, Keyboard } from "grammy";
 import type { Db } from "./db";
-import { licenseFamilies, lookupTin, phoneKey, type EtradeResult } from "./etrade";
+import { lastAttempts, licenseFamilies, lookupTin, phoneKey, type EtradeResult } from "./etrade";
 import { t } from "./i18n";
 import { FAMILIES, TEMPLATE_FILE, familyOf, type Family } from "./sectors";
 import { openTicketTopic } from "./tickets";
@@ -101,6 +101,9 @@ export function registerOnboarding(bot: Bot, env: Env, db: Db) {
       `ፈቃዶች: ${r.licenses.map((l) => `${l.code} ${esc(l.name)}`).join("; ") || "—"}`,
       `የፈቃድ ቁጥሮች: ${esc(r.licenseNos.join(", ") || "—")}`,
       `አድራሻ: ${esc(r.address ?? "—")}`,
+      "",
+      "<b>ሙከራዎች:</b>",
+      ...lastAttempts.map((x) => esc(x)),
     ];
     await ctx.reply(lines.join("\n"), { parse_mode: "HTML" });
     if (r.raw) {
