@@ -40,6 +40,13 @@ Worker → **Settings → Variables and Secrets → Add** → Type: **Secret**�
 
 ---
 
+### 7. eTrade proxy (ኢትዮጵያ ውስጥ)
+eTrade ትክክለኛውን መረጃ የሚመልሰው ከኢትዮጵያ በHTTPS ለሚመጣ ጥያቄ ብቻ ነው፤ Cloudflare ከውጭ ስለሆነ ቦቱ በ`proxy/` ፎልደር ውስጥ ባለው ትንሽ ፕሮክሲ በኩል ይጠይቃል።
+- ፕሮክሲው AletCloud ላይ ነው (project `netpos`፣ app `etrade-proxy`፣ ነጻ Solo plan)፦ `https://netpos.app.aletcloud.com`
+- ቁልፉ፦ AletCloud ላይ `PROXY_KEY`፣ Cloudflare ላይ Secret `ETRADE_PROXY_KEY` — ሁለቱም አንድ ዓይነት መሆን አለባቸው።
+- ፕሮክሲው ሁለቱን የlicense-checker ፍለጋዎች ብቻ ያስተላልፋል፤ በደቂቃ ከ60 ጥያቄ በላይ አይቀበልም።
+- ፕሮክሲው ባይሰራ ቦቱ በቀጥታ ይሞክራል፤ ያም ካልሰራ ምዝገባው በእጅ ማረጋገጫ ይቀጥላል።
+
 ## ለሰራተኞች፦ አጠቃቀም
 
 | ምን | እንዴት |
