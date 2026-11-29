@@ -60,16 +60,16 @@ export const ARTICLES: Article[] = [
         en: "In Excel: <b>File → Save As</b> → choose <b>CSV UTF-8 (Comma delimited)</b>. (Other CSV types break Amharic text.)",
       },
       {
-        am: "mposmaster ውስጥ፦ <b>Inventory → Import Items</b> → ፋይሉን ይምረጡ → <b>“Separated with a comma”</b> ይምረጡ።",
-        en: "In mposmaster: <b>Inventory → Import Items</b> → choose the file → select <b>“Separated with a comma”</b>.",
+        am: "mposmaster ውስጥ፦ <b>Inventory → Import Items</b>። ከላይ ያሉትን ምርጫዎች ይዩ፦\n• ምግብ፣ መጠጥ በብርጭቆ ወይም አገልግሎት ከሆኑ <b>“All products have inventory management enabled by default”</b> የሚለውን ምልክት ያንሱ (ስቶካቸው አይቆጠርም)\n• አዲስ ዕቃዎች ከሆኑ <b>“Do not overwrite products with the same SKU / Barcode”</b>፤ የነበሩትን ዋጋ ለማደስ <b>“Update products with the same SKU / Barcode”</b>",
+        en: "In mposmaster: <b>Inventory → Import Items</b>. Check the options at the top:\n• For dishes, drinks by the glass or services, untick <b>“All products have inventory management enabled by default”</b> (stock isn't counted)\n• New items: <b>“Do not overwrite products with the same SKU / Barcode”</b>; to update prices of existing ones: <b>“Update products with the same SKU / Barcode”</b>",
       },
       {
-        am: "እያንዳንዱን አምድ ያዛምዱ፦\n• የዕቃ ስም → <code>DESIGN</code>\n• የሽያጭ ዋጋ → <code>PRIX_DE_VENTE</code>\n• የግዢ ዋጋ → <code>PRIX_DACHAT</code>\n• ብዛት → <code>QUANTITY</code>\n• ባርኮድ → <code>CODEBAR</code>\n• SKU → <code>SKU</code>\n• ምድብ → <code>REF_CATEGORIE</code>\nከዚያ <b>Import</b> ይጫኑ።",
-        en: "Match each column:\n• Item name → <code>DESIGN</code>\n• Sale price → <code>PRIX_DE_VENTE</code>\n• Purchase price → <code>PRIX_DACHAT</code>\n• Quantity → <code>QUANTITY</code>\n• Barcode → <code>CODEBAR</code>\n• SKU → <code>SKU</code>\n• Category → <code>REF_CATEGORIE</code>\nThen press <b>Import</b>.",
+        am: "<b>Add or Upload File(s)</b> ብለው CSV ፋይሉን ይምረጡ፤ <b>CSV separator</b> ላይ <b>“Separated with a comma”</b> ይምረጡ። የአምዶች ማዛመጃ ሲመጣ እያንዳንዱን አምድ ያዛምዱ (የዕቃ ስም → Item Name/DESIGN፣ የሽያጭ ዋጋ → Sale Price፣ ...)፤ ከዚያ <b>Import</b> ይጫኑ።",
+        en: "Pick the CSV with <b>Add or Upload File(s)</b> and set <b>CSV separator</b> to <b>“Separated with a comma”</b>. When the column matching appears, match each column (item name → Item Name/DESIGN, sale price → Sale Price, …), then press <b>Import</b>.",
       },
       {
-        am: "Import ታክስን አያስገባም። የገቡትን ዕቃዎች አንድ በአንድ ከፍተው <b>ታክስ (REF_TAXE)</b> ያረጋግጡ፦ VAT 15%፣ VAT0 ወይም VATEX። ምድቦቹ ቀድመው በmposmaster ውስጥ መኖር አለባቸው።",
-        en: "Import does not bring in the tax. Open the imported items and check the <b>tax (REF_TAXE)</b>: VAT 15%, VAT0 or VATEX. Categories must already exist in mposmaster.",
+        am: "Import ታክስን አያስገባም። <b>Inventory → Items List</b> ውስጥ የገቡትን ዕቃዎች ከፍተው በ<b>Prix &amp; Taxe</b> ክፍል <b>Taxe (VAT / TOT)</b> ያረጋግጡ፦ VAT 15%፣ VAT0 ወይም VATEX። ምድቦቹ ቀድመው በ<b>Inventory → Categories List</b> ውስጥ መኖር አለባቸው።",
+        en: "Import doesn't bring in the tax. Open the imported items in <b>Inventory → Items List</b> and check <b>Taxe (VAT / TOT)</b> in the <b>Prix &amp; Taxe</b> section: VAT 15%, VAT0 or VATEX. Categories must already exist in <b>Inventory → Categories List</b>.",
       },
     ],
   },
@@ -81,20 +81,20 @@ export const ARTICLES: Article[] = [
     title: { am: "ዕቃው በሽያጭ ገጹ ላይ አይታይም", en: "Item doesn't show on the sales screen" },
     steps: [
       {
-        am: "<b>Inventory → Items</b> ውስጥ ዕቃውን ፈልገው ይክፈቱት። <b>STATUS</b> ለሽያጭ ክፍት (available / on sale) መሆኑን ያረጋግጡ።",
-        en: "Find and open the item in <b>Inventory → Items</b>. Check its <b>STATUS</b> is open for sale (available / on sale).",
+        am: "<b>Inventory → Items List</b> ውስጥ ዕቃውን ፈልገው ይክፈቱት። <b>State</b> <b>“On sale”</b> መሆኑን ያረጋግጡ (<b>“Not Available”</b> ከሆነ በሽያጭ ገጹ ላይ አይታይም)።",
+        en: "Find and open the item in <b>Inventory → Items List</b>. Check <b>State</b> is <b>“On sale”</b> (items set to <b>“Not Available”</b> don't show on the sales screen).",
       },
       {
-        am: "<b>STOCK_ENABLED</b> “Enabled” ከሆነ ብዛቱ (QUANTITY) ከ0 በላይ መሆኑን ይዩ። ስቶክ ከሌለ ይጨምሩ፤ ስቶኩ የማይቆጠር ዕቃ (ምግብ፣ አገልግሎት) ከሆነ “Disabled” ያድርጉት።",
-        en: "If <b>STOCK_ENABLED</b> is “Enabled”, check the QUANTITY is above 0. Add stock, or set it to “Disabled” for items you don't count (dishes, services).",
+        am: "በ<b>Inventory</b> ክፍል፦ <b>Stock Management</b> “Enabled” ከሆነ <b>Quantity</b> ከ0 በላይ መሆኑን ይዩ። ስቶክ ለመጨመር <b>Inventory → New Supply</b> ወይም <b>Adjustment of quantities</b> ይጠቀሙ፤ ስቶኩ የማይቆጠር ዕቃ (ምግብ፣ አገልግሎት) ከሆነ <b>Stock Management</b>-ን “Disabled” ያድርጉት።",
+        en: "In the <b>Inventory</b> section: if <b>Stock Management</b> is “Enabled”, check <b>Quantity</b> is above 0. Add stock with <b>Inventory → New Supply</b> or <b>Adjustment of quantities</b>; for items you don't count (dishes, services) set <b>Stock Management</b> to “Disabled”.",
       },
       {
-        am: "ዕቃው <b>ምድብ (Category)</b> እንዳለው ያረጋግጡ፤ ፍለጋ ላይ ሳይሆን በምድብ ሲፈልጉት ካልታየ ምድቡን ይስጡት።",
-        en: "Make sure the item has a <b>category</b>; if it doesn't appear when browsing by category, assign one.",
+        am: "ዕቃው <b>Category</b> እንዳለው ያረጋግጡ፤ በሽያጭ ገጹ ላይ በምድብ ሲፈልጉት ካልታየ ምድቡን ይስጡት።",
+        en: "Make sure the item has a <b>Category</b>; if it doesn't appear when browsing categories on the sales screen, assign one.",
       },
       {
-        am: "የሽያጭ (POS) ገጹን ያድሱ (refresh)፤ ካልሆነ ወጥተው (log out) እንደገና ይግቡ።",
-        en: "Refresh the sales (POS) page; if that doesn't help, log out and back in.",
+        am: "ለውጡን ያስቀምጡ (Save)፤ ከዚያ <b>Open POS</b> ገጹን ያድሱ (refresh)። አሁንም ካልታየ ዳሽቦርዱ ላይ ያለውን <b>Delete Cache</b> ተጭነው እንደገና ይሞክሩ።",
+        en: "Save, then refresh the <b>Open POS</b> page. If it still doesn't show, press <b>Delete Cache</b> on the dashboard and try again.",
       },
     ],
   },
@@ -108,16 +108,16 @@ export const ARTICLES: Article[] = [
     title: { am: "በዕቃ ላይ የተሳሳተ የVAT አይነት", en: "Wrong VAT type on an item" },
     steps: [
       {
-        am: "<b>Inventory → Items</b> ውስጥ ዕቃውን ይክፈቱ። <b>ታክስ (REF_TAXE)</b> የሚለውን ያስተካክሉ፦\n• <b>VAT 15%</b> — አብዛኞቹ ዕቃዎችና አገልግሎቶች\n• <b>VAT0</b> — ዜሮ ምጣኔ (ለምሳሌ ወደ ውጭ የሚላክ)\n• <b>VATEX</b> — ከVAT ነጻ የሆኑ\nእርግጠኛ ካልሆኑ “❌ አልተፈታም” ይጫኑ፤ የEIMS ባለሙያችን ይወስንልዎታል።",
-        en: "Open the item in <b>Inventory → Items</b> and fix its <b>tax (REF_TAXE)</b>:\n• <b>VAT 15%</b> — most goods and services\n• <b>VAT0</b> — zero-rated (e.g. exports)\n• <b>VATEX</b> — VAT-exempt\nIf you're not sure, tap “❌ Not solved” and our EIMS specialist will decide.",
+        am: "<b>Inventory → Items List</b> ውስጥ ዕቃውን ይክፈቱ። በ<b>Prix &amp; Taxe</b> ክፍል <b>Taxe (VAT / TOT)</b> የሚለውን ያስተካክሉ፦\n• <b>VAT 15%</b> — አብዛኞቹ ዕቃዎችና አገልግሎቶች\n• <b>VAT0</b> — ዜሮ ምጣኔ (ለምሳሌ ወደ ውጭ የሚላክ)\n• <b>VATEX</b> — ከVAT ነጻ የሆኑ\nኤክሳይስ ያለበት ዕቃ ከሆነ <b>Excise Tax Rate (%)</b> እዚያው ነው። እርግጠኛ ካልሆኑ “❌ አልተፈታም” ይጫኑ፤ የEIMS ባለሙያችን ይወስንልዎታል።",
+        en: "Open the item in <b>Inventory → Items List</b> and fix <b>Taxe (VAT / TOT)</b> in the <b>Prix &amp; Taxe</b> section:\n• <b>VAT 15%</b> — most goods and services\n• <b>VAT0</b> — zero-rated (e.g. exports)\n• <b>VATEX</b> — VAT-exempt\n<b>Excise Tax Rate (%)</b> is in the same section. If you're not sure, tap “❌ Not solved” and our EIMS specialist will decide.",
       },
       {
         am: "ያስቀምጡ (Save)። ከአሁን በኋላ የሚቆረጡ ደረሰኞች በአዲሱ ታክስ ይሰላሉ።",
         en: "Save. Receipts issued from now on use the new tax.",
       },
       {
-        am: "<b>ቀደም ሲል በተሳሳተ ታክስ የተቆረጡ ደረሰኞች</b> ሊስተካከሉ አይችሉም፤ በcredit note መመለስ አለባቸው። እንደዚህ ያሉ ደረሰኞች ካሉ “❌ አልተፈታም” ይጫኑ፤ የEIMS ባለሙያችን ያግዝዎታል።",
-        en: "<b>Receipts already issued with the wrong tax</b> can't be edited; they must be reversed with a credit note. If you have any, tap “❌ Not solved” and our EIMS specialist will help.",
+        am: "<b>ቀደም ሲል በተሳሳተ ታክስ የተቆረጡ ደረሰኞች</b> ሊስተካከሉ አይችሉም፤ MoR ላይ የተመዘገበ ደረሰኝ አይቀየርም። በ<b>Credit / Debit Memo</b> ገጽ መመለስ አለባቸው። እንደዚህ ያሉ ደረሰኞች ካሉ “❌ አልተፈታም” ይጫኑ፤ የEIMS ባለሙያችን ያግዝዎታል።",
+        en: "<b>Receipts already issued with the wrong tax</b> can't be edited — registered invoices are immutable at MoR. They're reversed from the <b>Credit / Debit Memo</b> page. If you have any, tap “❌ Not solved” and our EIMS specialist will help.",
       },
     ],
   },
