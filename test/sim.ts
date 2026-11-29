@@ -228,6 +228,45 @@ check(t3 && t3.branch === "Hana Boutique" && /eTrade አልመለሰም/.test(t3
 check(calls.some((c) => c.m === "sendDocument" && c.p.chat_id === OB3), "fashion template sent");
 check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22, "a template for every sector family");
 
+// ---------- quick fixes (Stage 3) ----------
+{
+  const F = 40;
+  await send(cmd(F, "Kidist", "/start"));
+  await send(cb(F, "Kidist", "lang:am"));
+  await send(cb(F, "Kidist", "role:merchant"));
+  await send(cb(F, "Kidist", "m:faq"));
+  check(last("editMessageText")!.p.reply_markup.inline_keyboard.flat().some((b: any) => b.callback_data === "faq:t:item"), "quick fix topics shown");
+  await send(cb(F, "Kidist", "faq:t:item"));
+  check(last("editMessageText")!.p.reply_markup.inline_keyboard.flat().some((b: any) => b.callback_data === "faq:a:imp"), "articles of a topic listed");
+  await send(cb(F, "Kidist", "faq:t:cert"));
+  check(/በቅርቡ/.test(last("editMessageText")!.p.text), "topic without ready articles says coming soon");
+  await send(cb(F, "Kidist", "faq:a:imp"));
+  check(/ደረጃ 1 ከ5/.test(last("editMessageText")!.p.text), "step 1 of 5 shown");
+  await send(cb(F, "Kidist", "faq:s:imp:2"));
+  check(/CSV UTF-8/.test(last("editMessageText")!.p.text), "next step shown");
+  await send(cb(F, "Kidist", "faq:ok:imp:2"));
+  check(/ደስ ብሎናል/.test(last("editMessageText")!.p.text), "solved → glad");
+  // not solved → ticket wizard pre-filled, routed to L2 EIMS
+  await send(cb(F, "Kidist", "faq:a:vat"));
+  await send(cb(F, "Kidist", "faq:no:vat:3"));
+  await send(priv(F, "Kidist", { text: "0012300000" }));
+  await send(priv(F, "Kidist", { text: "Piassa" }));
+  await send(cb(F, "Kidist", "tk:p:P2"));
+  await send(priv(F, "Kidist", { text: "ያለፉ ደረሰኞች በ15% ተቆርጠዋል" }));
+  calls.length = 0;
+  await send(cb(F, "Kidist", "tk:send"));
+  const ft = D1.raw.prepare("SELECT * FROM tickets WHERE merchant_id=? ORDER BY id DESC").get(F) as any;
+  check(ft && ft.queue === "L2_EIMS" && ft.category === "EIMS" && /ፈጣን መፍትሄ ተሞክሯል.*ደረጃ 3\/3/.test(ft.note ?? ""), "not solved → ticket with the fix tried, queue L2 EIMS");
+  check(calls.some((c) => c.m === "createForumTopic"), "ticket topic opened");
+  // not listed
+  await send(cb(F, "Kidist", "faq:other:prn"));
+  const ev = D1.raw.prepare("SELECT article, outcome, COUNT(*) n FROM faq_events WHERE tg_id=? GROUP BY article, outcome").all(F) as any[];
+  const has = (a: string, o: string) => ev.some((e) => e.article === a && e.outcome === o);
+  check(has("imp", "opened") && has("imp", "solved") && has("vat", "not_solved") && has("topic:prn", "not_listed"), "quick fix outcomes counted");
+  await send(cmd(ADMIN, "Admin", "/faqstats"));
+  check(/ዕቃዎችን በአንድ ጊዜ/.test(last("sendMessage")!.p.text), "/faqstats for leads/admins");
+}
+
 // parsing a real eTrade record shape (2026-11-29, photo removed)
 {
   const { parseEtrade } = await import("../src/etrade");
@@ -247,13 +286,13 @@ await ensureSchema({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
 check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
-check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "2", "schema version 2");
+check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "3", "schema version 3");
 // upgrade from a v1 database
 const v1 = makeD1(false);
 v1.raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
 v1.raw.exec("INSERT INTO settings (key, value) VALUES ('schema_version','1')");
 await ensureSchemaFresh({ DB: v1 } as any);
-check((v1.raw.prepare("PRAGMA table_info(users)").all() as any[]).some((c) => c.name === "verified"), "v1 → v2 upgrade adds columns");
+check((v1.raw.prepare("PRAGMA table_info(users)").all() as any[]).some((c) => c.name === "verified") && !!v1.raw.prepare("SELECT 1 FROM faq_events LIMIT 1").all(), "v1 → v3 upgrade adds columns and tables");
 check((fresh.raw.prepare("SELECT max(id) AS m FROM tickets").get() as any).m === 1001, "ticket numbering starts at 1001 after self-migration");
 
 // no keyboard sent anywhere may contain an empty row

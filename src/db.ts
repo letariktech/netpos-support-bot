@@ -210,6 +210,27 @@ export class Db {
         .all<Ticket>()
     ).results;
   }
+  // ---------- quick fixes ----------
+  async faqEvent(article: string, tgId: number, outcome: string, step: number) {
+    await this.d
+      .prepare("INSERT INTO faq_events (article, tg_id, outcome, step) VALUES (?, ?, ?, ?)")
+      .bind(article, tgId, outcome, step)
+      .run();
+  }
+  async faqStats(days: number) {
+    return (
+      await this.d
+        .prepare(
+          `SELECT article,
+             SUM(outcome = 'opened') AS opened, SUM(outcome = 'solved') AS solved,
+             SUM(outcome = 'not_solved') AS not_solved, SUM(outcome = 'not_listed') AS not_listed
+           FROM faq_events WHERE created_at >= datetime('now', ?) GROUP BY article ORDER BY opened DESC, not_listed DESC`,
+        )
+        .bind(`-${days} days`)
+        .all<{ article: string; opened: number; solved: number; not_solved: number; not_listed: number }>()
+    ).results;
+  }
+
   async cleanupSessions(days: number) {
     await this.d.prepare("DELETE FROM sessions WHERE updated_at <= datetime('now', ?)").bind(`-${days} days`).run();
   }

@@ -35,7 +35,15 @@ async function migrateV2(env: Env) {
   await env.DB.batch(stmts.map((q) => env.DB.prepare(q)));
 }
 
-export const SCHEMA_VERSION = "2";
+/** Stage 3: quick fixes */
+async function migrateV3(env: Env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS faq_events ( id INTEGER PRIMARY KEY AUTOINCREMENT, article TEXT NOT NULL, tg_id INTEGER, outcome TEXT NOT NULL, step INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')) )`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_faq_events ON faq_events (article, created_at)`),
+  ]);
+}
+
+export const SCHEMA_VERSION = "3";
 
 export async function ensureSchema(env: Env): Promise<void> {
   if (ready) return;
@@ -51,7 +59,8 @@ export async function ensureSchema(env: Env): Promise<void> {
     return;
   }
   if (version !== "1") await env.DB.batch(SCHEMA_V1.map((s) => env.DB.prepare(s)));
-  await migrateV2(env);
+  if (version !== "2") await migrateV2(env);
+  await migrateV3(env);
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   )

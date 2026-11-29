@@ -71,6 +71,8 @@ export interface Draft {
   priority?: Priority;
   msgs?: number[];        // message ids in the merchant's private chat, copied into the topic on submit
   preview?: string;       // first text, used in the summary
+  queue?: Role;           // overrides the category's queue (quick fixes)
+  faq?: string;           // quick fix tried before opening the ticket
 }
 
 export interface LeadDraft {

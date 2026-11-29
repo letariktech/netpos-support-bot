@@ -1,6 +1,7 @@
 import { Bot, Context, InlineKeyboard, Keyboard } from "grammy";
 import type { Db } from "./db";
 import { CATEGORIES, SECTORS, catLabel, prioLabel, t } from "./i18n";
+import { registerFaq } from "./faq";
 import { registerOnboarding } from "./onboard";
 import { openTicketTopic, refreshSummary, reopenTicket } from "./tickets";
 import type { Env, Lang, Priority, Session, User } from "./types";
@@ -105,13 +106,6 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     await showHome(ctx, u, true);
   });
 
-  bot.callbackQuery("m:faq", async (ctx) => {
-    const u = await me(ctx);
-    await ctx.answerCallbackQuery();
-    const kb = new InlineKeyboard().url("🌐 mposmaster.com", env.WEBSITE_URL).row().text(t(u.lang, "btnTicket"), "m:ticket").row().text(t(u.lang, "btnBack"), "m:menu");
-    await ctx.editMessageText(t(u.lang, "faqSoon"), { parse_mode: "HTML", reply_markup: kb });
-  });
-
   bot.callbackQuery("m:contact", async (ctx) => {
     const u = await me(ctx);
     await ctx.answerCallbackQuery();
@@ -191,6 +185,22 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       : await ctx.reply(t(u.lang, "askPriority"), { parse_mode: "HTML", reply_markup: kb });
   }
 
+  // quick fixes: "not solved" continues into this wizard with the problem already filled in
+  registerFaq(bot, env, db, me, async (ctx, u, draft) => {
+    if (u.kind !== "merchant") await db.setKind(u.tg_id, "merchant");
+    if (!draft.category) {
+      const kb = new InlineKeyboard();
+      CATEGORIES.forEach((c) => kb.text(c[u.lang], `tk:cat:${c.id}`).row());
+      kb.text(t(u.lang, "btnCancel"), "m:cancel");
+      await db.saveSession(u.tg_id, { draft });
+      return void (await ctx.editMessageText(t(u.lang, "ticketStep1"), { parse_mode: "HTML", reply_markup: kb }));
+    }
+    const s: Session = { draft };
+    await db.saveSession(u.tg_id, s);
+    await ctx.editMessageText(t(u.lang, "faqTicketIntro"));
+    await askTin(ctx, u, s, false);
+  });
+
   bot.callbackQuery(/^tk:cat:(\w+)$/, async (ctx) => {
     const u = await me(ctx);
     await ctx.answerCallbackQuery();
@@ -264,7 +274,8 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       branch: d.branch ?? null,
       category: d.category,
       priority: d.priority ?? "P3",
-      queue: cat?.queue ?? "L1",
+      queue: d.queue ?? cat?.queue ?? "L1",
+      note: d.faq ? `❓ ፈጣን መፍትሄ ተሞክሯል፦ ${d.faq}` : null,
     });
     await db.event(tk.id, u.tg_id, "created", d.preview?.slice(0, 200));
     let ok = false;

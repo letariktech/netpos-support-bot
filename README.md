@@ -4,7 +4,8 @@ Telegram support bot for NetPOS (mposmaster.com) merchants and cashiers. Runs on
 
 **Stage 1:** tickets, staff group with one topic per ticket, two-way chat, staff registration and roles, escalation, SLA alerts, on-call, auto-close, ratings, and new-customer (lead) capture.
 **Stage 2:** onboarding assistant — TIN → eTrade lookup → owner/manager confirms → Telegram phone matched against eTrade → license/sector → registration ticket for L2 (registration/certificate) + the sector's item template. Anything that can't be verified automatically (eTrade down or not found, phone mismatch, TIN already used by another account) is flagged in the ticket for manual checking.
-**Next stages:** quick-help guides, Hypercare check-ins, reports, templates for the remaining sectors.
+**Stage 3 (in progress):** quick fixes — merchants pick a topic and a problem, follow the steps one at a time, and tap ✅ solved or ❌ not solved. "Not solved" opens a ticket with the fix and the step reached already filled in, routed to the right team. `/faqstats` shows which fixes work.
+**Next stages:** more quick-fix content (waiting on system answers), Hypercare check-ins, reports.
 
 ---
 
@@ -59,6 +60,7 @@ eTrade ትክክለኛውን መረጃ የሚመልሰው ከኢትዮጵያ በ
 | መዝጋት | ✅ ዝጋ ወይም `/close` — ነጋዴው ⭐1–5 ይገመግማል |
 | ቡድኑን ማየት | `/team` (Admin / Team Lead) |
 | ተረኛ መመደብ | `/oncall` (Admin / Team Lead) — ለዚህ ሳምንት |
+| የፈጣን መፍትሄዎች ውጤት | `/faqstats` (Admin / Team Lead) — ያለፉት 30 ቀናት፦ ስንት ጊዜ ተከፈተ፣ ተፈታ፣ አልተፈታም |
 | eTrade መሞከር | `/etrade 0012345678` (በቦቱ የግል chat) — ቦቱ ከeTrade የሚያነበውን ያሳያል፤ ጥሬ JSON ለማየት መጨረሻ ላይ `raw` ይጨምሩ |
 
 **የምዝገባ ቲኬቶች (🆕 Registration):** ✅ ተረጋግጧል ማለት የነጋዴው Telegram ስልክ eTrade ላይ ካለው ጋር ተመሳስሏል ማለት ነው። ⚠️ በእጅ ያረጋግጡ ካለ፣ ስቶሩን ከመክፈትዎ በፊት ደውለው ወይም የንግድ ፈቃዱን አይተው ያረጋግጡ። የeTrade መረጃው (ስም፣ ሥራ አስኪያጅ፣ ፈቃድና የሚያበቃበት ቀን፣ ስልኮች) በቲኬቱ ማጠቃለያ ውስጥ አለ።
@@ -66,6 +68,10 @@ eTrade ትክክለኛውን መረጃ የሚመልሰው ከኢትዮጵያ በ
 **SLA (የመጀመሪያ መልስ):** 🔴 P1 15 ደቂቃ · 🟠 P2 1 ሰዓት · 🟢 P3 4 ሰዓት — በስራ ሰዓት (ሰኞ–ቅዳሜ 8:00–19:00)። ካለፈ → Team Lead፣ በእጥፍ ካለፈ → Admin። ከሰዓት ውጭ P1 → ተረኛው ሰራተኛ፣ በ15 ደቂቃ ካልተያዘ → Team Lead።
 
 ---
+
+## ፈጣን መፍትሄ መጨመር ወይም ማስተካከል
+
+ይዘቱ በ`src/faq.ts` ውስጥ በ`ARTICLES` ዝርዝር ውስጥ ነው። እያንዳንዱ መፍትሄ ርዕስ (`topic`)፣ ስም (`title`)፣ ደረጃዎች (`steps`፣ በአማርኛና በእንግሊዝኛ)፣ ካልተፈታ የሚከፈተው የቲኬት ዘርፍ (`category`) እና ቡድን (`queue`) አለው። `ready: false` የሆኑት ይዘታቸው እስኪሞላ ድረስ ለነጋዴዎች አይታዩም።
 
 ## Development
 
@@ -80,6 +86,7 @@ npm run dev           # local worker
 | `src/index.ts` | Worker entry: webhook (with secret check) and the 5-minute cron |
 | `src/merchant.ts` | Language, role, menus, ticket wizard, lead capture, merchant → staff relay, ratings |
 | `src/staff.ts` | `/setup`, staff registration and approval, ticket buttons, escalation, staff → merchant relay, `/oncall`, `/team` |
+| `src/faq.ts` | Quick fixes: topics, articles (content lives here), step flow, "not solved" → ticket, `/faqstats` |
 | `src/onboard.ts` | Stage 2 onboarding flow and `/etrade` diagnostic |
 | `src/etrade.ts` | eTrade lookup (tolerant parsing, 7-day cache, photos dropped) |
 | `src/sectors.ts` | 517 license codes → 22 sector families → item templates (generated) |

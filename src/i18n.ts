@@ -57,10 +57,7 @@ const S = {
   btnChangeRole: { am: "🔄 ሚና ቀይር", en: "🔄 Change role" },
   btnBack: { am: "⬅️ ተመለስ", en: "⬅️ Back" },
   btnCancel: { am: "❌ ሰርዝ", en: "❌ Cancel" },
-  faqSoon: {
-    am: "🛠 <b>ፈጣን መፍትሄዎች</b>\n\nየአጠቃቀም መመሪያዎቹ በቅርቡ እዚህ ይገባሉ። እስከዚያው ቲኬት ይክፈቱ ወይም ይደውሉልን።",
-    en: "🛠 <b>Quick help</b>\n\nStep-by-step guides are coming here soon. Meanwhile, open a ticket or call us.",
-  },
+
   contact: {
     am: "📞 <b>NetPOS የደንበኞች አገልግሎት</b>\n\nስልክ፦ {phone}\nኢሜይል፦ {email}\nድረ-ገጽ፦ {web}\n\nየስራ ሰዓት፦ ሰኞ–ቅዳሜ ከጠዋቱ 2:00 እስከ ምሽቱ 1:00",
     en: "📞 <b>NetPOS customer support</b>\n\nPhone: {phone}\nEmail: {email}\nWebsite: {web}\n\nHours: Monday–Saturday, 8:00 AM – 7:00 PM",
@@ -127,6 +124,22 @@ const S = {
     en: "✅ Thank you! One of our sales team will call you soon.\n\n🎫 Number: <b>{no}</b>",
   },
   cancelled: { am: "ተሰርዟል።", en: "Cancelled." },
+  // ---------- quick fixes (Stage 3) ----------
+  faqTopics: { am: "❓ <b>ፈጣን መፍትሄዎች</b>\n\nችግርዎ የትኛው ዘርፍ ላይ ነው?", en: "❓ <b>Quick fixes</b>\n\nWhat is the problem about?" },
+  faqPick: { am: "ችግርዎን ይምረጡ፦", en: "Choose your problem:" },
+  faqTopicSoon: { am: "ለዚህ ዘርፍ የተዘጋጁ መፍትሄዎች በቅርቡ ይጨመራሉ። እስከዚያው ከታች ያለውን ቁልፍ ተጭነው ይጠይቁን።", en: "Quick fixes for this are coming soon. Meanwhile, tap below to ask us." },
+  faqNotListed: { am: "🙋 ችግሬ እዚህ የለም — ሰራተኛ ያግዘኝ", en: "🙋 My problem isn't listed — get help" },
+  faqStepOf: { am: "<i>ደረጃ {n} ከ{total}</i>", en: "<i>Step {n} of {total}</i>" },
+  faqNext: { am: "➡️ ቀጣይ ደረጃ", en: "➡️ Next step" },
+  faqPrev: { am: "⬅️ የቀደመው", en: "⬅️ Previous" },
+  faqSolved: { am: "✅ ተፈታ", en: "✅ Solved" },
+  faqNotSolved: { am: "❌ አልተፈታም", en: "❌ Not solved" },
+  faqGlad: { am: "🎉 በመፈታቱ ደስ ብሎናል! ሌላ ጥያቄ ካለዎት እዚሁ ነን።", en: "🎉 Glad it's sorted! We're here if you need anything else." },
+  faqTicketIntro: {
+    am: "እሺ፤ ሰራተኛ ያግዝዎታል። የሞከሩት መፍትሄ ከቲኬቱ ጋር ይላካል፤ እንደገና መግለጽ አያስፈልግዎትም።",
+    en: "OK, a team member will help. The fix you tried is attached to the ticket, so you won't need to repeat it.",
+  },
+
   // ---------- onboarding (Stage 2) ----------
   obAskTin: {
     am: "🆕 <b>በNetPOS መመዝገብ</b>\n\nየንግድዎን <b>TIN</b> (10 አሃዝ) ይጻፉ። መረጃዎን ከeTrade (ንግድ ሚኒስቴር) በራሳችን እናመጣለን።\n\n<i>መመዝገብ የሚችሉት የድርጅቱ ባለቤት ወይም ሥራ አስኪያጅ ብቻ ናቸው።</i>",
