@@ -118,8 +118,29 @@ export let lastAttempts: string[] = [];
 // eTrade only answers requests that look like they come from its own checker page
 const REFERERS = ["https://etrade.gov.et/business-license-checker", "https://etrade.gov.et/", "http://etrade.gov.et/business-license-checker"];
 
+/** Proxy in Ethiopia (AletCloud): eTrade only answers correctly to requests from inside the country */
+let proxy: { url: string; key: string } | null = null;
+
 async function getJson(path: string): Promise<Got> {
   let last: Got = { ok: false, notFound: false, error: "no attempt" };
+  if (proxy) {
+    try {
+      const r = await fetch(`${proxy.url.replace(/\/$/, "")}/etrade${path}`, {
+        headers: { "x-proxy-key": proxy.key, Accept: "application/json" },
+        signal: AbortSignal.timeout(TIMEOUT_MS + 4000),
+      });
+      const text = await r.text();
+      const tried = decodeURIComponent(r.headers.get("x-etrade-attempts") ?? "");
+      lastAttempts.push(`proxy (Ethiopia) → HTTP ${r.status}${tried ? ` [${tried}]` : ""}`);
+      if (r.status === 404) return { ok: false, notFound: true, error: "HTTP 404" };
+      if (r.ok) {
+        const data = JSON.parse(text) as { isError?: boolean } | null;
+        if (!(data && typeof data === "object" && data.isError)) return { ok: true, data };
+      }
+    } catch (e) {
+      lastAttempts.push(`proxy (Ethiopia) → ${String(e).slice(0, 100)}`);
+    }
+  }
   for (const base of BASES) {
     for (const ref of REFERERS) {
       last = await getOnce(base + path, ref);
@@ -175,6 +196,7 @@ export async function lookupTin(env: Env, tin: string, useCache = true): Promise
   }
 
   lastAttempts = [];
+  proxy = env.ETRADE_PROXY_URL && env.ETRADE_PROXY_KEY ? { url: env.ETRADE_PROXY_URL, key: env.ETRADE_PROXY_KEY } : null;
   const main = await getJson(`/Registration/GetRegistrationInfoByTin/${tin}/am`);
   if (!main.ok) {
     return { status: main.notFound ? "notfound" : "unavailable", phones: [], licenses: [], licenseNos: [], error: main.error };

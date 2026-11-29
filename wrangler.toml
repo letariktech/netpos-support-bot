@@ -21,6 +21,8 @@ ADMIN_IDS = "1101574105"
 SUPPORT_PHONE = "+251 912 209 474"
 SUPPORT_EMAIL = "support@mposmaster.com"
 WEBSITE_URL = "https://mposmaster.com"
+# eTrade proxy in Ethiopia (AletCloud, folder proxy/). Its key is the Cloudflare secret ETRADE_PROXY_KEY.
+ETRADE_PROXY_URL = "https://netpos.app.aletcloud.com"
 
 # Secret (never put it in this file — the repo is public):
 #   BOT_TOKEN  — Cloudflare dashboard → Worker → Settings → Variables and Secrets → Add (type: Secret)

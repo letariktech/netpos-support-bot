@@ -7,6 +7,10 @@ export interface Env {
   SUPPORT_PHONE: string;
   SUPPORT_EMAIL: string;
   WEBSITE_URL: string;
+  /** eTrade proxy hosted in Ethiopia (optional) */
+  ETRADE_PROXY_URL?: string;
+  /** secret shared with the proxy (Cloudflare secret) */
+  ETRADE_PROXY_KEY?: string;
 }
 
 export type Lang = "am" | "en";
