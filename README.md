@@ -66,6 +66,7 @@ eTrade ትክክለኛውን መረጃ የሚመልሰው ከኢትዮጵያ በ
 | **📊 Admin Mini App** | በቦቱ የግል chat `/admin` → "📊 Admin ክፈት" (ከዚያ በኋላ ከchat-ኡ ታች ያለው የmenu ቁልፍም ይከፍተዋል)፦ ዳሽቦርድ፣ ቲኬቶች (ፍለጋ፣ ታሪክ፣ ማስተላለፍ፣ መዝጋት)፣ ሰራተኞች (የግብዣ ሊንክ መፍጠር፣ ማጽደቅ፣ ሚና መቀየር፣ ማስወገድ፣ ተረኛ መመደብ)። Admin ሁሉንም፤ Team Lead ከLead/Admin አስተዳደር በስተቀር። |
 | ቡድኑን ማየት | `/team` (Admin / Team Lead) |
 | ተረኛ መመደብ | `/oncall` (Admin / Team Lead) — ለዚህ ሳምንት |
+| የርቀት እገዛ (RustDesk) | በቲኬቱ ማጠቃለያ ላይ **🖥 የርቀት እገዛ** (ወይም `/remote`) → ነጋዴው ይፈቅዳል → መሳሪያውን ይመርጣል → የRustDesk ID ለእርስዎ ብቻ በግል ይመጣል (በ10 ደቂቃ ይጠፋል) → RustDesk ውስጥ Connect → ነጋዴው Accept → ሲጨርሱ ✅ |
 | ሳምንታዊ ሪፖርት | በየሰኞ 08:30 በራሱ ይመጣል፤ ወይም `/report` (ያለፈው ሳምንት) / `/report now` (ይህ ሳምንት) — Admin / Team Lead |
 | ብራንች ላይቭ ወጥቷል (Hypercare) | በቲኬቱ topic ውስጥ `/golive` (ወይም Admin app → ቲኬት → 🚀) — ቦቱ በቀን 1/3/7/30 ነጋዴውን ይጠይቃል |
 | የዕቃ template መላክ | በቲኬቱ topic ውስጥ `/template` → ዘርፉን ይምረጡ — ፋይሉ በቀጥታ ለነጋዴው ይላካል |
@@ -77,6 +78,10 @@ eTrade ትክክለኛውን መረጃ የሚመልሰው ከኢትዮጵያ በ
 **SLA (የመጀመሪያ መልስ):** 🔴 P1 15 ደቂቃ · 🟠 P2 1 ሰዓት · 🟢 P3 4 ሰዓት — በስራ ሰዓት (ሰኞ–ቅዳሜ 8:00–19:00)። ካለፈ → Team Lead፣ በእጥፍ ካለፈ → Admin። ከሰዓት ውጭ P1 → ተረኛው ሰራተኛ፣ በ15 ደቂቃ ካልተያዘ → Team Lead።
 
 ---
+
+## የርቀት እገዛ (RustDesk) ሰርቨር
+
+አሁን RustDesk-ን በነጻ የሕዝብ ሰርቨሮቹ እንጠቀማለን። የራሳችንን ሰርቨር (ለምሳሌ AletCloud VM፦ TCP 21115–21117፣ UDP 21116) ስናቆም በ`wrangler.toml` ውስጥ `RUSTDESK_ID_SERVER` (አድራሻ) እና `RUSTDESK_KEY` (የሰርቨሩ public key) ይሞላሉ፤ ቦቱ ለነጋዴዎች የሚሰጠው መመሪያ በራሱ ይቀየራል። ሰራተኞችም በRustDesk ውስጥ ያንኑ አድራሻና key ያስገባሉ።
 
 ## ንጹህ chat
 
@@ -102,6 +107,7 @@ npm run dev           # local worker
 | `src/merchant.ts` | Language, role, menus, ticket wizard, lead capture, merchant → staff relay, ratings |
 | `src/staff.ts` | `/setup`, staff registration and approval, ticket buttons, escalation, staff → merchant relay, `/oncall`, `/team` |
 | `src/faq.ts` | Quick fixes: topics, articles (content lives here), step flow, "not solved" → ticket, `/faqstats` |
+| `src/remote.ts` | Remote help with RustDesk: consent, device instructions, ID sent privately to the assigned staff, auto-delete, history |
 | `src/report.ts` | Weekly report (Monday 08:30) and `/report` |
 | `src/hypercare.ts` | Stage 4: go-live, check-ins (cron), 👍/🤔/🔴 answers → tickets, completion/extension |
 | `src/webapp.ts` | Admin Mini App: Telegram initData sign-in, JSON API (`/api/*`), `/admin` command |

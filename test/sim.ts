@@ -530,6 +530,63 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check(!calls.length, "sent once per week");
 }
 
+// ---------- remote help (RustDesk) ----------
+{
+  const R = 45;
+  const rt = D1.raw.prepare("SELECT * FROM tickets WHERE merchant_id=? AND status != 'closed' AND topic_id IS NOT NULL ORDER BY id DESC").get(R) as any;
+  const sum = allCalls.filter((c) => (c.m === "sendMessage" || c.m === "editMessageText") && c.p.reply_markup?.inline_keyboard).map((c) => c.p.reply_markup.inline_keyboard.flat()).flat();
+  check(sum.some((b: any) => b.callback_data === `t:remote:${rt.id}`), "🖥 remote-help button on ticket summaries");
+  calls.length = 0;
+  await send(cb(STAFF, "Abebe", `t:remote:${rt.id}`, { id: GROUP, type: "supergroup", is_forum: true }));
+  const ask = calls.find((c) => c.m === "sendMessage" && c.p.chat_id === R);
+  check(ask && /ይፈቅዳሉ/.test(ask.p.text) && ask.p.reply_markup.inline_keyboard.flat().some((b: any) => b.callback_data === `rm:yes:${rt.id}`), "merchant asked for consent first");
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && /ፈቃድ እየጠበቅን/.test(c.p.text)), "topic shows we're waiting for consent");
+  await send(cb(77, "Random", `rm:yes:${rt.id}`));
+  check((D1.raw.prepare("SELECT value FROM settings WHERE key=?").get("remote:" + rt.id) as any).value.includes('"consent"'), "someone else can't consent for the merchant");
+  await send(cb(R, "Meron", `rm:yes:${rt.id}`));
+  check(/ኮምፒውተር/.test(last("editMessageText")!.p.text) || last("editMessageText")!.p.reply_markup.inline_keyboard.flat().some((b: any) => b.callback_data === `rm:dev:${rt.id}:win`), "device choice after consent");
+  await send(cb(R, "Meron", `rm:dev:${rt.id}:android`));
+  check(/play\.google\.com/.test(last("editMessageText")!.p.text) && /Accept/.test(last("editMessageText")!.p.text), "Android instructions with Accept explained");
+  await send(priv(R, "Meron", { text: "hello" }));
+  check(/ቁጥሮች ብቻ/.test(last("sendMessage")!.p.text), "non-ID text → asks for the number");
+  calls.length = 0;
+  const idMsg = priv(R, "Meron", { text: "123 456 789" }); await send(idMsg);
+  const dm = calls.find((c) => c.m === "sendMessage" && c.p.chat_id === STAFF && /123 456 789/.test(c.p.text));
+  check(dm && dm.p.reply_markup.inline_keyboard[0][0].callback_data === `rm:done:${rt.id}`, "ID sent privately to the staff member, with a done button");
+  check(!calls.some((c) => c.p.chat_id === GROUP && /123/.test(c.p.text ?? "")), "the ID never appears in the group");
+  check((D1.raw.prepare("SELECT COUNT(*) n FROM cleanup WHERE message_id IN (?, ?)").get(idMsg.message.message_id, (dm as any) ? 0 : -1) as any).n >= 1 && (D1.raw.prepare("SELECT COUNT(*) n FROM cleanup WHERE chat_id=?").get(STAFF) as any).n >= 1, "ID messages scheduled for deletion (merchant + staff)");
+  calls.length = 0;
+  await send(cb(STAFF, "Abebe", `rm:done:${rt.id}`));
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === R && /ተጠናቋል/.test(c.p.text)), "done → merchant told to close RustDesk");
+  const evs = (D1.raw.prepare("SELECT event FROM ticket_events WHERE ticket_id=?").all(rt.id) as any[]).map((e) => e.event);
+  check(["remote_requested", "remote_consent", "remote_id_sent", "remote_done"].every((e) => evs.includes(e)), "every step in the ticket history");
+  // declined
+  await send(cb(STAFF, "Abebe", `t:remote:${rt.id}`, { id: GROUP, type: "supergroup", is_forum: true }));
+  calls.length = 0;
+  await send(cb(R, "Meron", `rm:no:${rt.id}`));
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && /አልፈለገም/.test(c.p.text)), "declined → staff told to continue in chat");
+  // own server configured → instructions include it
+  const { registerRemote } = await import("../src/remote");
+  void registerRemote;
+  (env as any).RUSTDESK_ID_SERVER = "remote.mposmaster.com"; (env as any).RUSTDESK_KEY = "ABCKEY=";
+  await send(cb(STAFF, "Abebe", `t:remote:${rt.id}`, { id: GROUP, type: "supergroup", is_forum: true }));
+  await send(cb(R, "Meron", `rm:yes:${rt.id}`));
+  await send(cb(R, "Meron", `rm:dev:${rt.id}:win`));
+  check(/remote\.mposmaster\.com/.test(last("editMessageText")!.p.text) && /ABCKEY=/.test(last("editMessageText")!.p.text), "own RustDesk server shown when configured");
+  (env as any).RUSTDESK_ID_SERVER = ""; (env as any).RUSTDESK_KEY = "";
+  await send(cmd(R, "Meron", "/start"));
+  // the same quick fix failing twice → remote help suggested on the ticket
+  await send(cb(40, "Kidist", "faq:a:vat"));
+  await send(cb(40, "Kidist", "faq:no:vat:2"));
+  await send(cb(40, "Kidist", "tk:tinok"));
+  await send(cb(40, "Kidist", "tk:br:0"));
+  await send(cb(40, "Kidist", "tk:p:P3"));
+  await send(priv(40, "Kidist", { text: "አሁንም አልሰራም" }));
+  await send(cb(40, "Kidist", "tk:send"));
+  const kt = D1.raw.prepare("SELECT note FROM tickets WHERE merchant_id=40 ORDER BY id DESC").get() as any;
+  check(/የርቀት እገዛ ይመከራል/.test(kt.note ?? ""), "repeated failed quick fix → remote help suggested to staff");
+}
+
 // parsing a real eTrade record shape (2026-11-29, photo removed)
 {
   const { parseEtrade } = await import("../src/etrade");

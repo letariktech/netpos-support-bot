@@ -23,6 +23,10 @@ SUPPORT_EMAIL = "support@mposmaster.com"
 WEBSITE_URL = "https://mposmaster.com"
 # eTrade proxy in Ethiopia (AletCloud, folder proxy/). Its key is the Cloudflare secret ETRADE_PROXY_KEY.
 ETRADE_PROXY_URL = "https://netpos.app.aletcloud.com"
+# Remote help (RustDesk): empty = RustDesk's free public servers. For our own server set the host here
+# and its public key (RUSTDESK_KEY, not secret) — the merchant instructions adapt automatically.
+RUSTDESK_ID_SERVER = ""
+RUSTDESK_KEY = ""
 
 # Secret (never put it in this file — the repo is public):
 #   BOT_TOKEN  — Cloudflare dashboard → Worker → Settings → Variables and Secrets → Add (type: Secret)

@@ -167,7 +167,7 @@ function ticketRow(t) {
     (late ? ' <span class="pill p1">SLA አልፏል</span>' : "") + '</span><span><span class="pill ' + t.priority.toLowerCase() + '">' + t.priority + '</span> <span class="pill st-' + t.status + '">' + (STATUS[t.status] || t.status) + "</span></span></div>" +
     '<div class="sub">' + esc(ROLES[t.queue] || t.queue) + " · " + esc(t.merchant || "—") + (t.branch ? " · " + esc(t.branch) : "") + " · " + when(t.created_at) + (t.assignee ? " · 👤 " + esc(t.assignee) : "") + "</div></div>";
 }
-const EVENT = { golive: "🚀 ላይቭ ወጣ (Hypercare)", hypercare_checkin: "Hypercare check-in", hypercare_end: "Hypercare አበቃ", created: "ተከፈተ", taken: "ተያዘ", waiting: "ነጋዴውን እየጠበቅን", escalated: "ተላለፈ", closed: "ተዘጋ", reopened: "እንደገና ተከፈተ", rated: "ደረጃ ተሰጠ", sla_alert: "SLA ማስጠንቀቂያ", oncall_alert: "ለተረኛ ተላከ", template_sent: "Template ተላከ", note: "ማስታወሻ" };
+const EVENT = { remote_requested: "🖥 የርቀት እገዛ ተጠየቀ", remote_consent: "🖥 ነጋዴው ፈቀደ", remote_declined: "🖥 ነጋዴው አልፈለገም", remote_id_sent: "🖥 ID ለሰራተኛው ተላከ", remote_done: "🖥 የርቀት እገዛ ተጠናቀቀ", golive: "🚀 ላይቭ ወጣ (Hypercare)", hypercare_checkin: "Hypercare check-in", hypercare_end: "Hypercare አበቃ", created: "ተከፈተ", taken: "ተያዘ", waiting: "ነጋዴውን እየጠበቅን", escalated: "ተላለፈ", closed: "ተዘጋ", reopened: "እንደገና ተከፈተ", rated: "ደረጃ ተሰጠ", sla_alert: "SLA ማስጠንቀቂያ", oncall_alert: "ለተረኛ ተላከ", template_sent: "Template ተላከ", note: "ማስታወሻ" };
 async function openTicket(id) {
   const d = await api("ticket/" + id);
   const t = d.ticket, m = d.merchant || {};

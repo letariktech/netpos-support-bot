@@ -20,6 +20,7 @@ export function staffKeyboard(tk: Ticket): InlineKeyboard | undefined {
   const kb = new InlineKeyboard();
   kb.text("👤 ይዤዋለሁ", `t:take:${tk.id}`).text("⏳ እየጠበቅን", `t:wait:${tk.id}`).row();
   kb.text("⬆️ አስተላልፍ", `t:esc:${tk.id}`).text("✅ ዝጋ", `t:close:${tk.id}`);
+  if (tk.kind !== "lead") kb.row().text("🖥 የርቀት እገዛ", `t:remote:${tk.id}`);
   return kb;
 }
 

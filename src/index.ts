@@ -7,6 +7,7 @@ import { registerStaff } from "./staff";
 import { registerTemplates } from "./templates";
 import { registerHypercare } from "./hypercare";
 import { registerReport } from "./report";
+import { registerRemote } from "./remote";
 import { handleWebApp, registerAdminCommand } from "./webapp";
 import type { Env } from "./types";
 import { adminIds } from "./util";
@@ -53,6 +54,7 @@ export function makeBot(env: Env): Bot {
   registerTemplates(bot, env, db);
   registerHypercare(bot, env, db);
   registerReport(bot, env, db);
+  registerRemote(bot, env, db);
   registerStaff(bot, env, db);
   registerMerchant(bot, env, db);
   // any button we don't recognise (e.g. from an old message): stop the loading spinner

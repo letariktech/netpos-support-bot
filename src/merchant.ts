@@ -5,6 +5,7 @@ import { cbMsg, flush, rememberMenu, track } from "./cleanup";
 import { registerFaq } from "./faq";
 import { activeHypercare, markHypercareProblem } from "./hypercare";
 import { registerOnboarding } from "./onboard";
+import { onRemoteMessage } from "./remote";
 import { openTicketTopic, refreshSummary, reopenTicket } from "./tickets";
 import type { Env, Lang, Priority, Session, User } from "./types";
 import { esc, isWorkingTime, ticketNo } from "./util";
@@ -276,6 +277,10 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     // a merchant in hypercare gets priority handling: tag the ticket and restart the problem-free count
     const hc = await activeHypercare(db, u.tg_id);
     const hcNote = hc ? await markHypercareProblem(db, hc) : null;
+    // the same quick fix failed more than once → suggest remote help to the staff
+    const repeated = d.faqId
+      ? ((await env.DB.prepare("SELECT COUNT(*) n FROM faq_events WHERE tg_id = ? AND article = ? AND outcome = 'not_solved' AND created_at >= datetime('now','-7 days')").bind(u.tg_id, d.faqId).first<{ n: number }>())?.n ?? 0) >= 2
+      : false;
     const tk = await db.createTicket({
       merchant_id: u.tg_id,
       tin: d.tin ?? null,
@@ -283,7 +288,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       category: d.category,
       priority: hc && (d.priority ?? "P3") === "P3" ? "P2" : (d.priority ?? "P3"),
       queue: d.queue ?? cat?.queue ?? "L1",
-      note: [hcNote, d.faq ? `❓ ፈጣን መፍትሄ ተሞክሯል፦ ${d.faq}` : null].filter(Boolean).join("\n") || null,
+      note: [hcNote, d.faq ? `❓ ፈጣን መፍትሄ ተሞክሯል፦ ${d.faq}` : null, repeated ? "💡 ነጋዴው ይህን መፍትሄ ደጋግሞ ሞክሮ አልተፈታለትም — 🖥 የርቀት እገዛ ይመከራል" : null].filter(Boolean).join("\n") || null,
     });
     await db.event(tk.id, u.tg_id, "created", d.preview?.slice(0, 200));
     let ok = false;
@@ -362,6 +367,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
     const s = await db.session(u.tg_id);
     const text = ctx.message.text?.trim();
 
+    if (await onRemoteMessage(ctx, env, db, u, s)) return;
     if (await onboarding.onMessage(ctx, u, s)) return;
     if (s.step === "tin") {
       const tin = (text ?? "").replace(/\s/g, "");

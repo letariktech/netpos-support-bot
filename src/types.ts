@@ -11,6 +11,9 @@ export interface Env {
   ETRADE_PROXY_URL?: string;
   /** secret shared with the proxy (Cloudflare secret) */
   ETRADE_PROXY_KEY?: string;
+  /** own RustDesk server for remote help (optional; RustDesk's public servers otherwise) */
+  RUSTDESK_ID_SERVER?: string;
+  RUSTDESK_KEY?: string;
 }
 
 export type Lang = "am" | "en";
@@ -75,6 +78,7 @@ export interface Draft {
   preview?: string;       // first text, used in the summary
   queue?: Role;           // overrides the category's queue (quick fixes)
   faq?: string;           // quick fix tried before opening the ticket
+  faqId?: string;
 }
 
 export interface LeadDraft {
@@ -108,9 +112,11 @@ export interface Session {
     | "lead_phone"
     | "ob_tin"
     | "ob_name"
-    | "ob_phone";
+    | "ob_phone"
+    | "rm_id";
   draft?: Draft;
   lead?: LeadDraft;
   ob?: OnboardDraft;
   trash?: number[]; // prompts and typed answers to delete when the flow ends
+  rm?: number; // ticket waiting for the merchant's RustDesk ID
 }

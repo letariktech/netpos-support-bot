@@ -271,6 +271,7 @@ export function registerFaq(
       category: a.category,
       queue: a.queue,
       faq: `${tx(a.title, "am")} — ደረጃ ${n}/${a.steps.length} ላይ አልተፈታም`,
+      faqId: a.id,
     });
   });
 
