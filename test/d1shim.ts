@@ -8,12 +8,12 @@ class Stmt {
   private p() { return this.db.prepare(this.sql); }
   async first<T>() { return (this.p().get(...(this.args as any[])) ?? null) as T | null; }
   async all<T>() { return { results: this.p().all(...(this.args as any[])) as T[] }; }
-  async run() { this.p().run(...(this.args as any[])); return { success: true }; }
+  async run() { const r = this.p().run(...(this.args as any[])); return { success: true, meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } }; }
 }
 export function makeD1(migrate = true): any {
   const db = new DatabaseSync(":memory:");
   if (migrate) {
-    for (const f of ["0001_init.sql", "0002_onboarding.sql", "0003_faq.sql", "0004_family.sql"]) db.exec(readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"));
+    for (const f of ["0001_init.sql", "0002_onboarding.sql", "0003_faq.sql", "0004_family.sql", "0005_invites.sql"]) db.exec(readFileSync(new URL("../migrations/" + f, import.meta.url), "utf8"));
   }
   return {
     prepare: (sql: string) => new Stmt(db, sql),

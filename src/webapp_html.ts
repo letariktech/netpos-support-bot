@@ -206,7 +206,7 @@ async function act(path, body) {
 
 // ---------------- staff ----------------
 async function staff() {
-  const d = await api("staff");
+  const [d, inv] = await Promise.all([api("staff"), api("invites")]);
   const roleOpts = (cur) => d.roles.filter((r) => d.myRole === "ADMIN" || (r.id !== "ADMIN" && r.id !== "LEAD"))
     .map((r) => '<option value="' + r.id + '"' + (r.id === cur ? " selected" : "") + ">" + esc(r.label) + "</option>").join("");
   const canManage = (s) => d.myRole === "ADMIN" || (s.role !== "ADMIN" && s.role !== "LEAD");
@@ -214,7 +214,17 @@ async function staff() {
   const active = d.staff.filter((s) => s.status === "active");
   const person = (s) => esc(s.name) + (s.username ? ' <span class="muted">@' + esc(s.username) + "</span>" : "");
   const ocOpts = (cur) => '<option value="">— ይምረጡ —</option>' + active.map((s) => '<option value="' + s.tg_id + '"' + (s.tg_id === cur ? " selected" : "") + ">" + esc(s.name) + "</option>").join("");
+  const inviteRoles = d.roles.filter((r) => d.myRole === "ADMIN" || (r.id !== "ADMIN" && r.id !== "LEAD"));
   $("#main").innerHTML =
+    "<h3>➕ ሰራተኛ ጨምር</h3><div class='card'>" +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="invName" placeholder="ስም (ለምሳሌ Hana T)" style="flex:1 1 160px">' +
+      '<select id="invRole" style="flex:1 1 120px">' + inviteRoles.map((r) => '<option value="' + r.id + '"' + (r.id === "L1" ? " selected" : "") + ">" + esc(r.label) + "</option>").join("") + "</select></div>" +
+      '<div class="actions"><button class="btn" id="invBtn">🔗 የግብዣ ሊንክ ፍጠር</button></div>' +
+      '<div class="sub muted" style="margin-top:8px;font-size:13px">ሊንኩን ለሰራተኛው ይላኩ፤ ሲከፍተው ወዲያው ይመዘገባል። አንድ ጊዜ ብቻ ይሰራል፤ በ7 ቀን ያበቃል።</div>' +
+      '<div id="invOut"></div></div>' +
+    (inv.invites.length ? "<h3>🔗 ገና ያልተጠቀሙባቸው ሊንኮች (" + inv.invites.length + ")</h3><div class='list staff'>" + inv.invites.map((i) =>
+      '<div class="item"><div class="l1"><span>' + esc(i.name) + '</span><span class="pill">' + esc(ROLES[i.role] || i.role) + '</span></div><div class="sub">' + when(i.created_at) + (i.created_by_name ? " · " + esc(i.created_by_name) : "") + "</div>" +
+      '<div class="actions"><button class="btn ghost" data-share="' + esc(i.link) + '" data-name="' + esc(i.name) + '">📤 አጋራ</button><button class="btn ghost" data-copy="' + esc(i.link) + '">📋 ኮፒ</button><button class="btn ghost" data-revoke="' + i.code + '">🗑 ሰርዝ</button></div></div>').join("") + "</div>" : "") +
     (pending.length ? "<h3>⏳ የሚጠብቁ ምዝገባዎች (" + pending.length + ")</h3><div class='list staff'>" + pending.map((s) =>
       '<div class="item"><div class="l1"><span>' + person(s) + '</span><span class="pill">' + esc(ROLES[s.role] || s.role) + '</span></div><div class="sub">' + when(s.created_at) + "</div>" +
       (canManage(s) ? '<div class="actions"><button class="btn green" data-a="approve" data-id="' + s.tg_id + '">✅ አጽድቅ</button><button class="btn ghost" data-a="reject" data-id="' + s.tg_id + '">❌ አትቀበል</button></div>' : '<div class="sub">ይህን Admin ብቻ ያጸድቀዋል</div>') +
@@ -240,10 +250,39 @@ async function staff() {
     if (!(await confirmBox("ሚናው ወደ " + (ROLES[role] || role) + " ይቀየር?"))) return render();
     await act("staff/" + id, { action: "role", role }).catch(() => 0); render();
   });
+  $("#invBtn").onclick = async () => {
+    const name = $("#invName").value.trim(), role = $("#invRole").value;
+    if (!name) return toast("የሰራተኛውን ስም ያስገቡ");
+    $("#invBtn").disabled = true;
+    try {
+      const r = await api("invites", { body: { name, role } }); haptic();
+      $("#invOut").innerHTML = '<div class="note">✅ ' + esc(r.name) + " — " + esc(r.roleLabel) + "\\n" + esc(r.link) + "</div>" +
+        '<div class="actions"><button class="btn" id="invShare">📤 በTelegram ላክ</button><button class="btn ghost" id="invCopy">📋 ኮፒ</button><button class="btn ghost" id="invDone">ተከናውኗል</button></div>';
+      $("#invShare").onclick = () => shareInvite(r.link, r.name);
+      $("#invCopy").onclick = () => copy(r.link);
+      $("#invDone").onclick = () => render();
+      $("#invName").value = "";
+    } catch (e) { toast(e.message); } finally { $("#invBtn").disabled = false; }
+  };
+  document.querySelectorAll("[data-share]").forEach((b) => b.onclick = () => shareInvite(b.dataset.share, b.dataset.name));
+  document.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => copy(b.dataset.copy));
+  document.querySelectorAll("[data-revoke]").forEach((b) => b.onclick = async () => {
+    if (!(await confirmBox("ይህ ሊንክ ይሰረዝ? ከዚህ በኋላ አይሰራም።"))) return;
+    await act("invites/" + b.dataset.revoke, { action: "revoke" }).catch(() => 0); render();
+  });
   [["oc1", "this"], ["oc2", "next"]].forEach(([el, week]) => $("#" + el).onchange = async (e) => {
     if (!e.target.value) return;
     await act("oncall", { week, tg_id: Number(e.target.value) }).catch(() => 0); render();
   });
+}
+
+function shareInvite(link, name) {
+  const text = "ሰላም " + name + "፣ ወደ NetPOS የሰፖርት ቡድን እንኳን ደህና መጡ። ለመመዝገብ ይህን ሊንክ ይክፈቱ፦";
+  const u = "https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent(text);
+  tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank");
+}
+async function copy(s) {
+  try { await navigator.clipboard.writeText(s); toast("ኮፒ ተደርጓል"); } catch { toast(s); }
 }
 
 // ---------------- start ----------------

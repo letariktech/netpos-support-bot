@@ -20,6 +20,8 @@ function fake(method: string, p: any): any {
     case "createForumTopic": return { message_thread_id: ++topic, name: p.name, icon_color: p.icon_color };
     case "sendMessage": return { message_id: ++mid, date: 0, chat: { id: p.chat_id, type: "private" }, text: p.text };
     case "copyMessage": return { message_id: ++mid };
+    case "getMe": return { id: 999, is_bot: true, first_name: "NetPOS", username: "netpos_suport_bot" };
+    case "createChatInviteLink": return { invite_link: "https://t.me/+groupInvite", name: p.name, creator: { id: 999 }, creates_join_request: false, is_primary: false, is_revoked: false };
     case "sendDocument": return { message_id: ++mid, date: 0, chat: { id: p.chat_id, type: "private" }, document: { file_id: "DOC1", file_unique_id: "d" } };
     default: return true;
   }
@@ -32,7 +34,7 @@ const bot: any = makeBot(env); wire(bot);
 let uid = 1;
 const user = (id: number, name: string) => ({ id, is_bot: false, first_name: name, username: name.toLowerCase() });
 const priv = (id: number, name: string, extra: any) => ({ update_id: uid++, message: { message_id: uid + 5000, date: 0, chat: { id, type: "private", first_name: name }, from: user(id, name), ...extra } });
-const cmd = (id: number, name: string, c: string) => priv(id, name, { text: c, entities: [{ type: "bot_command", offset: 0, length: c.length }] });
+const cmd = (id: number, name: string, c: string) => priv(id, name, { text: c, entities: [{ type: "bot_command", offset: 0, length: c.split(" ")[0].length }] });
 const cb = (id: number, name: string, data: string, chat: any = { id, type: "private" }) => ({ update_id: uid++, callback_query: { id: String(uid), from: user(id, name), chat_instance: "x", data, message: { message_id: 1, date: 0, chat, text: "x" } } });
 const grp = (from: number, name: string, extra: any) => ({ update_id: uid++, message: { message_id: uid + 7000, date: 0, chat: { id: GROUP, type: "supergroup", title: "Staff", is_forum: true }, from: user(from, name), ...extra } });
 const send = (u: any) => bot.handleUpdate(u);
@@ -346,6 +348,26 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check(leadOk.status === 200 && (D1.raw.prepare("SELECT role FROM staff WHERE tg_id=501").get() as any).role === "L2_EIMS", "a team lead can change an L1/L2 role");
   check((await call("api/staff/501", 502, { action: "role", role: "ADMIN" })).status === 403, "a team lead can't make admins");
   await call("api/oncall", ADMIN, { week: "this", tg_id: 501 });
+  // invite links
+  const inv = (await call("api/invites", ADMIN, { name: "Selam", role: "L2_HW" })).data as any;
+  check(/^https:\/\/t\.me\/netpos_suport_bot\?start=inv_[A-Za-z0-9_-]{8,}$/.test(inv.link), "invite link created");
+  check((await call("api/invites", 502, { name: "X", role: "LEAD" })).status === 403, "a team lead can't invite leads");
+  check(((await call("api/invites", ADMIN)).data as any).invites.some((i: any) => i.code === inv.code), "open invites listed");
+  calls.length = 0;
+  await send(cmd(601, "Selam G", "/start inv_" + inv.code));
+  const sel = D1.raw.prepare("SELECT role, status, name FROM staff WHERE tg_id=601").get() as any;
+  check(sel && sel.role === "L2_HW" && sel.status === "active" && sel.name === "Selam", "invite opened → active staff with that role");
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === 601 && /እንኳን ደህና መጡ/.test(c.p.text) && c.p.reply_markup?.inline_keyboard?.[0]?.[0]?.url), "welcome with a group link");
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === ADMIN && /Selam/.test(c.p.text)), "inviter told");
+  calls.length = 0;
+  await send(cmd(602, "Other", "/start inv_" + inv.code));
+  check(!D1.raw.prepare("SELECT 1 FROM staff WHERE tg_id=602").get() && /አይሰራም/.test(last("sendMessage")!.p.text), "used invite can't be reused");
+  const inv2 = (await call("api/invites", ADMIN, { name: "Tomas", role: "L1" })).data as any;
+  await call("api/invites/" + inv2.code, ADMIN, { action: "revoke" });
+  await send(cmd(603, "Tomas", "/start inv_" + inv2.code));
+  check(!D1.raw.prepare("SELECT 1 FROM staff WHERE tg_id=603").get(), "revoked invite doesn't work");
+  await send(cmd(604, "Plain", "/start"));
+  check(/ቋንቋ|Language/i.test(last("sendMessage")!.p.text), "normal /start unaffected");
   check(((await call("api/staff", ADMIN)).data as any).oncall.current === 501, "on-call set from the app");
 }
 
@@ -368,7 +390,7 @@ await ensureSchema({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
 check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
-check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "4", "schema version 4");
+check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "5", "schema version 5");
 // upgrade from a v1 database
 const v1 = makeD1(false);
 v1.raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));

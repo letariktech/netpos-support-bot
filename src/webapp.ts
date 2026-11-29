@@ -61,6 +61,18 @@ function canManage(me: Staff, target: Staff | null, newRole?: Role): boolean {
   return true;
 }
 
+const INVITE_DAYS = 7;
+function randomCode(): string {
+  const b = crypto.getRandomValues(new Uint8Array(12));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+let cachedBotUsername: string | null = null;
+async function botUsername(api: Api): Promise<string> {
+  if (!cachedBotUsername) cachedBotUsername = (await api.getMe()).username ?? "netpos_suport_bot";
+  return cachedBotUsername;
+}
+const inviteLink = (bot: string, code: string) => `https://t.me/${bot}?start=inv_${code}`;
+
 // Addis Ababa is UTC+3 with no DST: "today" starts at 21:00 UTC the day before
 const TODAY = "datetime('now','+3 hours','start of day','-3 hours')";
 
@@ -245,6 +257,36 @@ export async function handleWebApp(request: Request, env: Env, apiOverride?: Api
       return json({ ok: true });
     }
 
+    // ---------------- invite links ----------------
+    if (path === "invites" && request.method === "GET") {
+      const rows = (
+        await D.prepare(
+          `SELECT i.code, i.name, i.role, i.created_at, s.name AS created_by_name FROM staff_invites i LEFT JOIN staff s ON s.tg_id = i.created_by
+           WHERE i.used_by IS NULL AND i.revoked = 0 AND i.created_at >= datetime('now', '-${INVITE_DAYS} days') ORDER BY i.created_at DESC`,
+        ).all<{ code: string }>()
+      ).results;
+      const bot = await botUsername(api);
+      return json({ invites: rows.map((r) => ({ ...r, link: inviteLink(bot, r.code) })) });
+    }
+    if (path === "invites" && request.method === "POST") {
+      const name = String(body.name ?? "").trim().slice(0, 60);
+      const role = String(body.role ?? "") as Role;
+      if (!name) return json({ error: "ስም ያስገቡ" }, 400);
+      if (!ROLES.includes(role)) return json({ error: "ሚና ይምረጡ" }, 400);
+      if (!canManage(me, null, role)) return json({ error: "Team Lead እና Admin የሚጋብዘው Admin ብቻ ነው" }, 403);
+      const code = randomCode();
+      await D.prepare("INSERT INTO staff_invites (code, name, role, created_by) VALUES (?, ?, ?, ?)").bind(code, name, role, me.tg_id).run();
+      return json({ code, link: inviteLink(await botUsername(api), code), name, role, roleLabel: ROLE_LABEL[role] });
+    }
+    const im = path.match(/^invites\/([A-Za-z0-9_-]+)$/);
+    if (im && request.method === "POST" && body.action === "revoke") {
+      const inv = await D.prepare("SELECT * FROM staff_invites WHERE code = ?").bind(im[1]).first<{ role: Role }>();
+      if (!inv) return json({ error: "not found" }, 404);
+      if (!canManage(me, null, inv.role)) return json({ error: "forbidden" }, 403);
+      await D.prepare("UPDATE staff_invites SET revoked = 1 WHERE code = ?").bind(im[1]).run();
+      return json({ ok: true });
+    }
+
     return json({ error: "not found" }, 404);
   } catch (e) {
     console.error("webapp api error", path, e);
@@ -254,6 +296,49 @@ export async function handleWebApp(request: Request, env: Env, apiOverride?: Api
 
 /** /admin in the bot: opens the Mini App (admins and team leads) */
 export function registerAdminCommand(bot: Bot, env: Env, db: Db, origin: () => Promise<string | null>) {
+  // invite link opened: t.me/<bot>?start=inv_<code> → registered as active staff with the invited role
+  bot.chatType("private").command("start", async (ctx, next) => {
+    const m = ctx.match.match(/^inv_([A-Za-z0-9_-]{8,40})$/);
+    if (!m) return next();
+    const inv = await env.DB.prepare(
+      `SELECT * FROM staff_invites WHERE code = ? AND revoked = 0 AND used_by IS NULL AND created_at >= datetime('now', '-${INVITE_DAYS} days')`,
+    )
+      .bind(m[1])
+      .first<{ code: string; name: string; role: Role; created_by: number }>();
+    if (!inv) return void (await ctx.reply("⚠️ ይህ የግብዣ ሊንክ አይሰራም (ጥቅም ላይ ውሏል፣ ተሰርዟል ወይም ጊዜው አልፏል)። የጋበዝዎትን ሰው አዲስ ሊንክ ይጠይቁ።"));
+    // claim it first so the same link can't be used twice
+    const claimed = await env.DB.prepare("UPDATE staff_invites SET used_by = ?, used_at = datetime('now') WHERE code = ? AND used_by IS NULL")
+      .bind(ctx.from.id, inv.code)
+      .run();
+    if (!claimed.meta.changes) return void (await ctx.reply("⚠️ ይህ የግብዣ ሊንክ ቀድሞ ጥቅም ላይ ውሏል።"));
+    await db.upsertUser(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    await env.DB.prepare(
+      `INSERT INTO staff (tg_id, name, username, role, status) VALUES (?, ?, ?, ?, 'active')
+       ON CONFLICT(tg_id) DO UPDATE SET name = excluded.name, username = excluded.username, role = excluded.role, status = 'active'`,
+    )
+      .bind(ctx.from.id, inv.name, ctx.from.username ?? null, inv.role)
+      .run();
+    // a personal one-time link to the staff group, when the bot is allowed to create one
+    let groupLink: string | null = null;
+    const gid = await db.groupId();
+    if (gid) {
+      try {
+        groupLink = (await ctx.api.createChatInviteLink(gid, { name: inv.name.slice(0, 32), member_limit: 1 })).invite_link;
+      } catch {
+        /* bot may lack the "invite users" right */
+      }
+    }
+    await ctx.reply(
+      `✅ <b>እንኳን ደህና መጡ፣ ${esc(inv.name)}!</b>\nበNetPOS የሰፖርት ቡድን ውስጥ ተመዝግበዋል።\nሚናዎ፦ <b>${ROLE_LABEL[inv.role]}</b>\n\n` +
+        (groupLink ? "ቲኬቶች የሚደርሱበትን የሰፖርት group ከታች ባለው ቁልፍ ይቀላቀሉ።" : "የሰፖርት group-ኡን እንዲጨምሩዎ የጋበዝዎትን ሰው ይጠይቁ።") +
+        "\n\nለነጋዴ ለመመለስ በቲኬቱ topic ውስጥ ይጻፉ፤ የውስጥ ማስታወሻ በ // ይጀምሩ።",
+      { parse_mode: "HTML", reply_markup: groupLink ? new InlineKeyboard().url("👥 የሰፖርት group-ኡን ተቀላቀል", groupLink) : undefined },
+    );
+    await ctx.api
+      .sendMessage(inv.created_by, `✅ ${inv.name} (${ROLE_LABEL[inv.role]}) በግብዣ ሊንኩ ተመዝግቧል${ctx.from.username ? ` — @${ctx.from.username}` : ""}።`)
+      .catch(() => undefined);
+  });
+
   bot.chatType("private").command("admin", async (ctx) => {
     const st = await db.activeStaff(ctx.from.id, ctx.from.first_name, ctx.from.username);
     if (!st || !PRIVILEGED.includes(st.role)) return;

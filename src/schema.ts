@@ -49,7 +49,14 @@ async function migrateV4(env: Env) {
   if (!cols.includes("family")) await env.DB.prepare("ALTER TABLE users ADD COLUMN family INTEGER").run();
 }
 
-export const SCHEMA_VERSION = "4";
+/** Staff invite links from the Admin app */
+async function migrateV5(env: Env) {
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS staff_invites ( code TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, created_by INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), used_by INTEGER, used_at TEXT, revoked INTEGER NOT NULL DEFAULT 0 )`,
+  ).run();
+}
+
+export const SCHEMA_VERSION = "5";
 
 export async function ensureSchema(env: Env): Promise<void> {
   if (ready) return;
@@ -66,8 +73,9 @@ export async function ensureSchema(env: Env): Promise<void> {
   }
   if (version !== "1") await env.DB.batch(SCHEMA_V1.map((s) => env.DB.prepare(s)));
   if (version !== "2") await migrateV2(env);
-  if (!["3"].includes(version ?? "")) await migrateV3(env);
-  await migrateV4(env);
+  if (!["3", "4"].includes(version ?? "")) await migrateV3(env);
+  if (version !== "4") await migrateV4(env);
+  await migrateV5(env);
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   )
