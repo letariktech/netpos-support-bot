@@ -11,7 +11,7 @@ import { registerRemote } from "./remote";
 import { handleWebApp, registerAdminCommand } from "./webapp";
 import type { Env } from "./types";
 import { adminIds } from "./util";
-import { helpPage } from "./help";
+import { helpPage, webTicket } from "./help";
 
 /** Tell the admins what broke, so problems are visible without opening Cloudflare logs */
 async function reportError(env: Env, err: unknown, where: string) {
@@ -121,6 +121,7 @@ export default {
     await rememberOrigin(env, url.origin);
     // public Help Center: quick fixes, known issues (status) and contacts
     if (request.method === "GET" && (url.pathname === "/help" || url.pathname === "/status")) return helpPage(env);
+    if (request.method === "POST" && url.pathname === "/help/ticket") return webTicket(request, env);
     // Admin Mini App page and its API
     if (url.pathname === "/app" || url.pathname.startsWith("/api/")) return (await handleWebApp(request, env))!;
     if (request.method === "GET" && url.pathname === "/") {

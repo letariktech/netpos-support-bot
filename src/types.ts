@@ -49,7 +49,7 @@ export interface Staff {
 export interface Ticket {
   id: number;
   merchant_id: number;
-  kind: "support" | "lead" | "onboard";
+  kind: "support" | "lead" | "onboard" | "web";
   tin: string | null;
   branch: string | null;
   category: string;

@@ -183,6 +183,14 @@ export function registerStaff(bot: Bot, env: Env, db: Db) {
       await scheduleDelete(db, ctx.chat.id, w.message_id, 60);
       return;
     }
+    if (tk.kind === "web") {
+      const m = await db.user(tk.merchant_id);
+      const w = await ctx.reply(`🌐 ይህ ቲኬት ከድህረ ገጹ የመጣ ነው፤ ደንበኛው ቴሌግራም ላይ የለም — መልእክቱ አልተላከም። በስልክ ይደውሉ፦ ${m?.phone ?? "—"}`, {
+        reply_parameters: { message_id: ctx.message.message_id },
+      });
+      await scheduleDelete(db, ctx.chat.id, w.message_id, 120);
+      return;
+    }
     const hasMedia = !text;
     try {
       await relayToMerchant(ctx.api, db, tk, s, ctx.chat.id, ctx.message.message_id, text, ctx.message.caption, hasMedia);

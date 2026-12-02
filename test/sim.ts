@@ -744,6 +744,33 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check(!/status down/.test(html2) && /ባለፉት 7 ቀናት/.test(html2), "monitor: banner gone, uptime shown");
 }
 
+// ---------- web ticket (Help Center form) ----------
+{
+  const { webTicket } = await import("../src/help");
+  const post = async (body: any) => {
+    const r = await webTicket(new Request("https://bot.example/help/ticket", { method: "POST", body: JSON.stringify(body) }), env, cronApi);
+    return { status: r.status, data: (await r.json()) as any };
+  };
+  check((await post({ name: "Hana", phone: "12345", text: "ፕሪንተሩ አያትምም ዛሬ ጠዋት ጀምሮ" })).data.error === "phone", "web ticket: bad phone rejected");
+  check((await post({ name: "Hana", phone: "0911000111", text: "short" })).data.error === "text", "web ticket: too-short description rejected");
+  const hp = await post({ name: "Bot", phone: "0911000111", text: "spam spam spam spam", website: "http://x" });
+  check(hp.data.ok && !D1.raw.prepare("SELECT 1 FROM tickets WHERE kind='web'").get(), "web ticket: honeypot quietly dropped");
+  calls.length = 0;
+  const ok = await post({ name: "Hana Tesfaye", phone: "0911 000 111", tin: "0012345678", category: "HW", text: "ፕሪንተሩ አያትምም ዛሬ ጠዋት ጀምሮ" });
+  check(ok.status === 200 && /^NP-\d+$/.test(ok.data.no), "web ticket: created with a ticket number");
+  const wt = D1.raw.prepare("SELECT * FROM tickets WHERE kind='web' ORDER BY id DESC").get() as any;
+  check(wt && wt.merchant_id < 0 && wt.category === "HW" && wt.tin === "0012345678" && /\+251911000111/.test(wt.note), "web ticket: stored with phone, TIN and category");
+  check(calls.some((c) => c.m === "createForumTopic" && /Web/.test(c.p.name)) && calls.some((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && /ፕሪንተሩ አያትምም/.test(c.p.text)), "web ticket: topic opened in the staff group with the description");
+  const sk = calls.find((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && c.p.reply_markup && /t:take/.test(JSON.stringify(c.p.reply_markup)));
+  check(sk && !/t:remote/.test(JSON.stringify(sk.p.reply_markup)), "web ticket: no remote-help button");
+  calls.length = 0;
+  await send({ update_id: uid++, message: { message_id: 99001, date: 0, message_thread_id: wt.topic_id, is_topic_message: true, chat: { id: GROUP, type: "supergroup", title: "Staff", is_forum: true }, from: user(STAFF, "Abebe"), text: "ሰላም" } });
+  check(!calls.some((c) => c.p?.chat_id === wt.merchant_id) && calls.some((c) => c.m === "sendMessage" && /በስልክ ይደውሉ/.test(c.p.text ?? "")), "web ticket: staff reply isn't sent, staff told to call");
+  await post({ name: "Hana", phone: "0911000111", text: "ሌላ ችግር ደግሞ አለ እባካችሁ" });
+  await post({ name: "Hana", phone: "0911000111", text: "ሶስተኛ ጥያቄ ነው ይሄ" });
+  check((await post({ name: "Hana", phone: "0911000111", text: "አራተኛ ጥያቄ ነው ይሄ" })).status === 429, "web ticket: 3 per phone per day");
+}
+
 // self-migration on an empty database
 const fresh = makeD1(false);
 await ensureSchemaFresh({ DB: fresh } as any);

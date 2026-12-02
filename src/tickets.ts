@@ -20,7 +20,7 @@ export function staffKeyboard(tk: Ticket): InlineKeyboard | undefined {
   const kb = new InlineKeyboard();
   kb.text("👤 ይዤዋለሁ", `t:take:${tk.id}`).text("⏳ እየጠበቅን", `t:wait:${tk.id}`).row();
   kb.text("⬆️ አስተላልፍ", `t:esc:${tk.id}`).text("✅ ዝጋ", `t:close:${tk.id}`);
-  if (tk.kind !== "lead") kb.row().text("🖥 የርቀት እገዛ", `t:remote:${tk.id}`);
+  if (tk.kind !== "lead" && tk.kind !== "web") kb.row().text("🖥 የርቀት እገዛ", `t:remote:${tk.id}`);
   return kb;
 }
 
@@ -114,7 +114,7 @@ export async function openTicketTopic(
 ): Promise<boolean> {
   const gid = await db.groupId();
   if (!gid) return false;
-  const label = tk.kind === "lead" ? "Lead" : tk.kind === "onboard" ? "Registration" : (CATEGORIES.find((c) => c.id === tk.category)?.en ?? tk.category).replace(/^\S+\s/, "");
+  const label = tk.kind === "lead" ? "Lead" : tk.kind === "onboard" ? "Registration" : tk.kind === "web" ? "🌐 Web" : (CATEGORIES.find((c) => c.id === tk.category)?.en ?? tk.category).replace(/^\S+\s/, "");
   const place = tk.branch || tk.tin || merchant.first_name || "";
   const name = `${ticketNo(tk.id)} · ${tk.kind === "lead" ? "" : tk.priority + " · "}${label} · ${place}`.slice(0, 128);
   const topic = await api.createForumTopic(gid, name, {

@@ -79,7 +79,7 @@ const INIT = tg ? tg.initData : "";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const STATUS = { new: "አዲስ", taken: "ተይዟል", waiting: "እየጠበቅን", resolved: "ተፈቷል", closed: "ተዘግቷል" };
-const KIND = { support: "", lead: "🆕 Lead", onboard: "🆕 ምዝገባ" };
+const KIND = { support: "", lead: "🆕 Lead", onboard: "🆕 ምዝገባ", web: "🌐 ድህረ ገጽ" };
 const SSTATUS = { pending: "⏳ ይጠብቃል", active: "✅ ንቁ" };
 let ROLES = {}; let ME = null;
 

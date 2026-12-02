@@ -1,8 +1,11 @@
 import { Api } from "grammy";
 import { ARTICLES, TOPICS } from "./faq";
 import { Db } from "./db";
+import { CATEGORIES } from "./i18n";
+import { openTicketTopic } from "./tickets";
+import { ticketNo } from "./util";
 import type { KnownIssue } from "./issues";
-import type { Env } from "./types";
+import type { Env, User } from "./types";
 import { siteState, uptimeStats, type SiteState } from "./uptime";
 
 /**
@@ -67,6 +70,67 @@ export async function helpPage(env: Env): Promise<Response> {
   return new Response(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" },
   });
+}
+
+/**
+ * Web ticket (for merchants without Telegram): name, phone, problem → a normal ticket in the staff group,
+ * marked 🌐 so staff know to call back. Spam guards: hidden honeypot field, 3 per phone per day,
+ * 30 per hour overall.
+ */
+export async function webTicket(request: Request, env: Env, apiOverride?: Api): Promise<Response> {
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+  const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+  const str = (k: string, max: number) => String(b[k] ?? "").trim().slice(0, max);
+  if (str("website", 100)) return json({ ok: true, no: "NP-0" }); // honeypot: bots fill every field
+  const name = str("name", 60);
+  const phoneRaw = str("phone", 20).replace(/[\s-]/g, "");
+  const tin = str("tin", 10).replace(/\D/g, "");
+  const category = CATEGORIES.some((c) => c.id === str("category", 10)) ? str("category", 10) : "OTHER";
+  const text = str("text", 1000);
+  const m = phoneRaw.match(/^(?:\+?251|0)?([79]\d{8})$/);
+  if (name.length < 2) return json({ error: "name" }, 400);
+  if (!m) return json({ error: "phone" }, 400);
+  if (tin && tin.length !== 10) return json({ error: "tin" }, 400);
+  if (text.length < 10) return json({ error: "text" }, 400);
+  const phone = "+251" + m[1];
+  const db = new Db(env);
+  const perPhone = await db.raw
+    .prepare("SELECT COUNT(*) n FROM tickets t JOIN users u ON u.tg_id = t.merchant_id WHERE t.kind = 'web' AND u.phone = ? AND t.created_at >= datetime('now','-1 day')")
+    .bind(phone)
+    .first<{ n: number }>();
+  const lastHour = await db.raw.prepare("SELECT COUNT(*) n FROM tickets WHERE kind = 'web' AND created_at >= datetime('now','-1 hour')").first<{ n: number }>();
+  if ((perPhone?.n ?? 0) >= 3 || (lastHour?.n ?? 0) >= 30) return json({ error: "limit" }, 429);
+
+  // a web visitor has no Telegram account: a negative id keeps them apart from real users
+  const uid = -Date.now();
+  await db.raw.prepare("INSERT INTO users (tg_id, lang, kind, first_name, phone, tin) VALUES (?, ?, 'web', ?, ?, ?)").bind(uid, str("lang", 2) === "en" ? "en" : "am", name, phone, tin || null).run();
+  const user = (await db.user(uid)) as User;
+  const tk = await db.createTicket({
+    merchant_id: uid,
+    kind: "web",
+    tin: tin || null,
+    category,
+    priority: "P3",
+    queue: CATEGORIES.find((c) => c.id === category)?.queue ?? "L1",
+    note: `🌐 ከድህረ ገጹ (Help Center) የመጣ — ደንበኛው ቴሌግራም ላይ የለም፤ በስልክ ይደውሉ፦ ${phone}`,
+  });
+  await db.event(tk.id, null, "created", text.slice(0, 200));
+  const api = apiOverride ?? new Api(env.BOT_TOKEN);
+  let ok = false;
+  try {
+    ok = await openTicketTopic(api, env, db, tk, user, []);
+    const gid = await db.groupId();
+    if (ok && gid && tk.topic_id) {
+      await api.sendMessage(gid, `🌐 <b>${escHtml(name)}</b> · 📱 ${escHtml(phone)}${tin ? ` · TIN ${tin}` : ""}\n\n${escHtml(text)}`, {
+        parse_mode: "HTML",
+        message_thread_id: tk.topic_id,
+      });
+    }
+  } catch (e) {
+    console.log("web ticket topic failed", String(e));
+  }
+  if (!ok) return json({ error: "down" }, 503);
+  return json({ ok: true, no: ticketNo(tk.id) });
 }
 
 const dateOf = (s: string | null) => {
@@ -195,6 +259,14 @@ h2{font-size:18px;margin:0 0 10px;letter-spacing:-.01em}
 .cbox{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .cbox b{font-size:15px}.cbox span{color:var(--muted);font-size:14px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;padding:10px 14px;border-radius:10px;background:var(--brand);color:var(--brand-ink);text-decoration:none;font-weight:600}
+.tform{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px}
+.tform label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+.tform input,.tform select,.tform textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+.tform input:focus,.tform select:focus,.tform textarea:focus{outline:3px solid var(--focus);border-color:var(--brand)}
+.tform .btn{border:0;cursor:pointer;font:inherit;font-weight:600;justify-self:start;margin-top:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media (max-width:560px){.row2{grid-template-columns:1fr}}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.tmsg{margin:0;font-weight:600}.tmsg.ok{color:var(--ok)}.tmsg.err{color:var(--down)}
 footer{color:var(--muted);font-size:13px;padding:24px 0 40px;border-top:1px solid var(--line);margin-top:30px}
 .hidden{display:none!important}
 </style>
@@ -237,6 +309,23 @@ footer{color:var(--muted);font-size:13px;padding:24px 0 40px;border-top:1px soli
     ${fixed.length ? `<h2 style="margin-top:18px;font-size:15px;color:var(--muted)">${both("በቅርቡ የተስተካከሉ", "Recently fixed")}</h2>${fixed.map(issueCard).join("")}` : ""}
   </section>
 
+  <section id="ticket" aria-labelledby="h-ticket">
+    <h2 id="h-ticket">${both("ቴሌግራም የለዎትም? ቅጹን ይሙሉ፤ እንደውልልዎታለን", "No Telegram? Fill in the form and we'll call you")}</h2>
+    <form class="tform" id="tform" novalidate>
+      <div class="row2">
+        <label>${both("ስም", "Name")}<input name="name" required autocomplete="name" maxlength="60"></label>
+        <label>${both("ስልክ", "Phone")}<input name="phone" required inputmode="tel" autocomplete="tel" placeholder="09…" maxlength="20"></label>
+      </div>
+      <div class="row2">
+        <label>${both("TIN (ካለ)", "TIN (optional)")}<input name="tin" inputmode="numeric" maxlength="10"></label>
+        <label>${both("የችግሩ አይነት", "Problem type")}<select name="category">${CATEGORIES.map((c) => `<option value="${c.id}">${escHtml(c.am)}</option>`).join("")}</select></label>
+      </div>
+      <label>${both("ችግሩን ይግለጹ", "Describe the problem")}<textarea name="text" rows="4" required maxlength="1000"></textarea></label>
+      <input name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+      <button class="btn" type="submit">${both("ላክ", "Send")}</button>
+      <p class="tmsg" id="tmsg" role="status" aria-live="polite"></p>
+    </form>
+  </section>
   <section id="contact" aria-labelledby="h-contact">
     <h2 id="h-contact">${both("ያግኙን", "Contact us")}</h2>
     <div class="contact">
@@ -280,6 +369,25 @@ footer{color:var(--muted);font-size:13px;padding:24px 0 40px;border-top:1px soli
       document.querySelectorAll("#chips button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
       filter();
     };
+  });
+  var form = document.getElementById("tform"), tmsg = document.getElementById("tmsg");
+  var MSG = {
+    am: { name: "ስምዎን ያስገቡ።", phone: "ትክክለኛ የኢትዮጵያ ስልክ ቁጥር ያስገቡ (09… ወይም 07…)።", tin: "TIN 10 አሃዝ ነው።", text: "ችግሩን በጥቂት ቃላት ይግለጹ።", limit: "ብዙ ጥያቄ ተልኳል፤ እባክዎ ቆይተው ይሞክሩ ወይም ይደውሉልን።", down: "አሁን መላክ አልተቻለም፤ እባክዎ ይደውሉልን።", ok: "✅ ተልኳል። የቲኬት ቁጥርዎ፦ ", ok2: "። በስራ ሰዓት በስልክ እናገኝዎታለን።", sending: "በመላክ ላይ…" },
+    en: { name: "Please enter your name.", phone: "Enter a valid Ethiopian phone number (09… or 07…).", tin: "TIN has 10 digits.", text: "Please describe the problem in a few words.", limit: "Too many requests; please try later or call us.", down: "Couldn't send right now; please call us.", ok: "✅ Sent. Your ticket number: ", ok2: ". We'll call you during working hours.", sending: "Sending…" }
+  };
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var l = root.getAttribute("data-lang") || "am", fd = new FormData(form), body = { lang: l };
+    fd.forEach(function (v, k) { body[k] = v; });
+    tmsg.className = "tmsg"; tmsg.textContent = MSG[l].sending;
+    var btn = form.querySelector("button"); btn.disabled = true;
+    fetch("/help/ticket", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) { return { s: r.status, d: d }; }); })
+      .then(function (x) {
+        if (x.d && x.d.ok) { tmsg.className = "tmsg ok"; tmsg.textContent = MSG[l].ok + x.d.no + MSG[l].ok2; form.reset(); }
+        else { tmsg.className = "tmsg err"; tmsg.textContent = MSG[l][(x.d && x.d.error) || "down"] || MSG[l].down; btn.disabled = false; }
+      })
+      .catch(function () { tmsg.className = "tmsg err"; tmsg.textContent = MSG[l].down; btn.disabled = false; });
   });
   if (location.hash && location.hash.indexOf("#fix-") === 0) { var d = document.querySelector(location.hash); if (d) d.open = true; }
 })();
