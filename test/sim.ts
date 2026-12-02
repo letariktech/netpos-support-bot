@@ -692,9 +692,25 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check((await call("api/issues/" + made.data.id, ADMIN, { action: "fix" })).status === 400, "known issues: a draft can't be marked fixed");
 }
 
+// ---------- public help center ----------
+{
+  const idx = (await import("../src/index")).default;
+  const r = await idx.fetch(new Request("https://bot.example/help"), env);
+  const html = await r.text();
+  check(r.status === 200 && /text\/html/.test(r.headers.get("content-type") ?? ""), "/help serves a page");
+  check(html.includes("ፕሪንተሩ አያትምም") && html.includes("Printer doesn&#39;t print"), "/help lists quick fixes in both languages");
+  const draft = D1.raw.prepare("SELECT title_am FROM known_issues WHERE status='draft' LIMIT 1").get() as any;
+  check(!draft || !html.includes(draft.title_am), "/help hides draft known issues");
+  check(/support@|mailto:/.test(html) && /t\.me\//.test(html), "/help shows contacts and the Telegram link");
+  const { safeRich } = await import("../src/help");
+  check(safeRich("<b>ok</b><script>x</script>") === "<b>ok</b>&lt;script&gt;x&lt;/script&gt;", "/help escapes staff text except <b>");
+  const st = await idx.fetch(new Request("https://bot.example/status"), env);
+  check(st.status === 200, "/status serves the same page");
+}
+
 // self-migration on an empty database
 const fresh = makeD1(false);
-await ensureSchema({ DB: fresh } as any);
+await ensureSchemaFresh({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
 check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
