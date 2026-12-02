@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 const ensureSchemaFresh = async (e: any) => { resetSchemaFlag(); await ensureSchema(e); };
 
 const ADMIN = 1, STAFF = 2, MERCHANT = 10, GROUP = -100500;
+let siteUp = true;
 const D1 = makeD1();
 const env: any = { DB: D1, BOT_TOKEN: "TEST", WEBHOOK_SECRET: "s", ADMIN_IDS: String(ADMIN), SUPPORT_PHONE: "+251", SUPPORT_EMAIL: "x@y", WEBSITE_URL: "https://mposmaster.com" };
 
@@ -708,13 +709,48 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check(st.status === 200, "/status serves the same page");
 }
 
+// ---------- mposmaster monitor ----------
+{
+  const { checkSite, siteState, uptimeStats } = await import("../src/uptime");
+  const { Db } = await import("../src/db");
+  const db = new Db(env);
+  D1.raw.exec("DELETE FROM uptime_checks"); D1.raw.exec("DELETE FROM settings WHERE key='site_state'");
+  const t0 = Date.parse("2026-12-02T12:00:00Z");
+  const stub: any = async () => (siteUp ? new Response("ok", { status: 200 }) : new Response("bad gateway", { status: 502 }));
+  siteUp = true;
+  await checkSite(env, cronApi, db, t0, stub);
+  check(!(await siteState(db)).down, "monitor: site up → not down");
+  siteUp = false;
+  calls.length = 0;
+  await checkSite(env, cronApi, db, t0 + 300_000, stub);
+  check(!(await siteState(db)).down && !calls.some((c) => /አይገኝም/.test(c.p?.text ?? "")), "monitor: one failure isn't an outage yet");
+  await checkSite(env, cronApi, db, t0 + 600_000, stub);
+  const st = await siteState(db);
+  check(st.down && st.since === new Date(t0 + 300_000).toISOString(), "monitor: two failures → down, since the first failure");
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && /mposmaster አይገኝም/.test(c.p.text)) && calls.some((c) => c.m === "sendMessage" && c.p.chat_id === ADMIN), "monitor: staff group and admins alerted");
+  calls.length = 0;
+  await checkSite(env, cronApi, db, t0 + 900_000, stub);
+  check(!calls.some((c) => /አይገኝም/.test(c.p?.text ?? "")), "monitor: no repeated alert while still down");
+  const idx = (await import("../src/index")).default;
+  const html = await (await idx.fetch(new Request("https://bot.example/help"), env)).text();
+  check(/status down/.test(html) && /ለጊዜው አይገኝም/.test(html), "monitor: Help Center shows the outage banner");
+  siteUp = true;
+  calls.length = 0;
+  await checkSite(env, cronApi, db, t0 + 1_200_000, stub);
+  check(!(await siteState(db)).down && calls.some((c) => c.m === "sendMessage" && /mposmaster ተመልሷል/.test(c.p.text) && /15 ደቂቃ/.test(c.p.text)), "monitor: back up → told, with the outage length");
+  const up = await uptimeStats(db);
+  check(up.checks7d === 5 && up.pct7d === 40, "monitor: uptime % from the checks");
+  const html2 = await (await idx.fetch(new Request("https://bot.example/help"), env)).text();
+  check(!/status down/.test(html2) && /ባለፉት 7 ቀናት/.test(html2), "monitor: banner gone, uptime shown");
+}
+
 // self-migration on an empty database
 const fresh = makeD1(false);
 await ensureSchemaFresh({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
 check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
-check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "8", "schema version 8");
+check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "9", "schema version 9");
 // upgrade from a v1 database
 const v1 = makeD1(false);
 v1.raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));

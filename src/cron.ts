@@ -4,11 +4,12 @@ import { ROLE_LABEL, SLA_MINUTES, prioLabel } from "./i18n";
 import { runHypercare } from "./hypercare";
 import { maybeSendWeeklyReport } from "./report";
 import { closeTicket } from "./tickets";
+import { checkSite } from "./uptime";
 import type { Env, Ticket } from "./types";
 import { isWorkingTime, parseDb, ticketNo, weekStart, workingMinutesBetween } from "./util";
 
 /** Runs every 5 minutes: SLA alerts, P1 after-hours escalation, auto-close, cleanup */
-export async function runScheduled(env: Env, apiOverride?: Api): Promise<void> {
+export async function runScheduled(env: Env, apiOverride?: Api, fetcherOverride?: typeof fetch): Promise<void> {
   const api = apiOverride ?? new Api(env.BOT_TOKEN);
   const db = new Db(env);
   const now = Date.now();
@@ -61,7 +62,14 @@ export async function runScheduled(env: Env, apiOverride?: Api): Promise<void> {
     }
   }
 
-  // 3. Housekeeping
+  // 3. Is mposmaster up? (alerts staff on down / back up; feeds the Help Center status)
+  try {
+    await checkSite(env, api, db, now, fetcherOverride);
+  } catch (e) {
+    console.log("site check failed", String(e));
+  }
+
+  // 4. Housekeeping
   // hypercare check-ins and completions
   try {
     await runHypercare(api, db, now);

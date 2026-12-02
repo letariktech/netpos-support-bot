@@ -3,6 +3,7 @@ import { ARTICLES, TOPICS } from "./faq";
 import { Db } from "./db";
 import type { KnownIssue } from "./issues";
 import type { Env } from "./types";
+import { siteState, uptimeStats, type SiteState } from "./uptime";
 
 /**
  * Public Help Center at /help (and /status): a searchable copy of the bot's quick fixes, the published
@@ -54,7 +55,15 @@ export async function helpPage(env: Env): Promise<Response> {
     console.log("help: issues unavailable", String(e));
   }
   const bot = await botUsername(env);
-  const html = renderHelp({ issues, bot, phone: env.SUPPORT_PHONE, email: env.SUPPORT_EMAIL, website: env.WEBSITE_URL });
+  let site: SiteState | null = null;
+  let uptime: { pct24h: number | null; pct7d: number | null } | null = null;
+  try {
+    site = await siteState(db);
+    uptime = await uptimeStats(db);
+  } catch (e) {
+    console.log("help: uptime unavailable", String(e));
+  }
+  const html = renderHelp({ issues, bot, phone: env.SUPPORT_PHONE, email: env.SUPPORT_EMAIL, website: env.WEBSITE_URL, site, uptime });
   return new Response(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" },
   });
@@ -69,7 +78,19 @@ const dateOf = (s: string | null) => {
 /** Both languages are in the page; the toggle shows one. Text pairs render as two spans. */
 const both = (am: string, en: string) => `<span lang="am">${am}</span><span lang="en">${en || am}</span>`;
 
-export function renderHelp(o: { issues: Issue[]; bot: string; phone: string; email: string; website: string }): string {
+export function renderHelp(o: {
+  issues: Issue[];
+  bot: string;
+  phone: string;
+  email: string;
+  website: string;
+  site?: SiteState | null;
+  uptime?: { pct24h: number | null; pct7d: number | null } | null;
+}): string {
+  const down = !!o.site?.down;
+  const downSince = o.site?.since
+    ? new Date(o.site.since).toLocaleTimeString("en-GB", { timeZone: "Africa/Addis_Ababa", hour: "2-digit", minute: "2-digit" })
+    : "";
   const open = o.issues.filter((i) => i.status === "open");
   const fixed = o.issues.filter((i) => i.status === "fixed");
   const telegram = `https://t.me/${encodeURIComponent(o.bot)}`;
@@ -101,7 +122,9 @@ export function renderHelp(o: { issues: Issue[]; bot: string; phone: string; ema
     </details>`;
   };
 
-  const statusLine = open.length
+  const statusLine = down
+    ? both(`mposmaster.com ለጊዜው አይገኝም (ከ${downSince} ጀምሮ)፤ እየሰራንበት ነው`, `mposmaster.com is currently unavailable (since ${downSince}); we're working on it`)
+    : open.length
     ? both(`${open.length} የታወቀ ችግር እየተስተካከለ ነው`, `${open.length} known issue${open.length > 1 ? "s" : ""} being fixed`)
     : both("ሁሉም አገልግሎቶች በመደበኛ ሁኔታ እየሰሩ ናቸው", "All services are running normally");
 
@@ -115,9 +138,9 @@ export function renderHelp(o: { issues: Issue[]; bot: string; phone: string; ema
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--muted:#5d6673;--line:#e3e6eb;--brand:#0b7a6f;--brand-ink:#fff;--ok:#1d8a4e;--ok-bg:#e8f6ee;--warn:#b45309;--warn-bg:#fff4e5;--focus:#0b7a6f55}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1216;--card:#171b21;--fg:#e8ebef;--muted:#9aa4b2;--line:#262c35;--brand:#2bb3a3;--brand-ink:#06201d;--ok:#4ade80;--ok-bg:#12301f;--warn:#fbbf24;--warn-bg:#33270c;--focus:#2bb3a355}}
-:root[data-theme="dark"]{--bg:#0f1216;--card:#171b21;--fg:#e8ebef;--muted:#9aa4b2;--line:#262c35;--brand:#2bb3a3;--brand-ink:#06201d;--ok:#4ade80;--ok-bg:#12301f;--warn:#fbbf24;--warn-bg:#33270c;--focus:#2bb3a355}
+:root{--bg:#f6f7f9;--card:#fff;--fg:#14171c;--muted:#5d6673;--line:#e3e6eb;--brand:#0b7a6f;--brand-ink:#fff;--ok:#1d8a4e;--ok-bg:#e8f6ee;--warn:#b45309;--warn-bg:#fff4e5;--down:#b42318;--down-bg:#fdecea;--focus:#0b7a6f55}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1216;--card:#171b21;--fg:#e8ebef;--muted:#9aa4b2;--line:#262c35;--brand:#2bb3a3;--brand-ink:#06201d;--ok:#4ade80;--ok-bg:#12301f;--warn:#fbbf24;--warn-bg:#33270c;--down:#f87171;--down-bg:#3a1414;--focus:#2bb3a355}}
+:root[data-theme="dark"]{--bg:#0f1216;--card:#171b21;--fg:#e8ebef;--muted:#9aa4b2;--line:#262c35;--brand:#2bb3a3;--brand-ink:#06201d;--ok:#4ade80;--ok-bg:#12301f;--warn:#fbbf24;--warn-bg:#33270c;--down:#f87171;--down-bg:#3a1414;--focus:#2bb3a355}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 "Inter","Noto Sans Ethiopic",system-ui,sans-serif}
 html[data-lang="am"] [lang="en"],html[data-lang="en"] [lang="am"]{display:none}
@@ -135,6 +158,8 @@ header{background:var(--card);border-bottom:1px solid var(--line)}
 .hero p{margin:0;color:var(--muted)}
 .status{display:flex;align-items:center;gap:10px;margin:18px 0 6px;padding:12px 14px;border-radius:12px;font-weight:600;background:var(--ok-bg);color:var(--ok)}
 .status.warn{background:var(--warn-bg);color:var(--warn)}
+.status.down{background:var(--down-bg);color:var(--down)}
+.uptime{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:14px;margin:0 0 12px}.uptime b{color:var(--fg)}
 .status .dot{width:10px;height:10px;border-radius:50%;background:currentColor;flex:none}
 .status a{margin-left:auto;font-weight:400;font-size:14px;color:inherit}
 .search{position:relative;margin:18px 0 10px}
@@ -183,7 +208,7 @@ footer{color:var(--muted);font-size:13px;padding:24px 0 40px;border-top:1px soli
   <div class="hero">
     <h1>${both("እንዴት ልንረዳዎ እንችላለን?", "How can we help?")}</h1>
     <p>${both("ችግርዎን ይፈልጉ፤ መፍትሄው ከሌለ በቴሌግራም ቲኬት ይክፈቱ።", "Search for your problem. If the fix isn't here, open a ticket on Telegram.")}</p>
-    <a class="status${open.length ? " warn" : ""}" href="#status" style="text-decoration:none"><span class="dot"></span><span>${statusLine}</span><span style="margin-left:auto;font-weight:400;font-size:14px">${both("ሁኔታ →", "Status →")}</span></a>
+    <a class="status${down ? " down" : open.length ? " warn" : ""}" href="#status" style="text-decoration:none"><span class="dot"></span><span>${statusLine}</span><span style="margin-left:auto;font-weight:400;font-size:14px">${both("ሁኔታ →", "Status →")}</span></a>
   </div>
 
   <div class="search">
@@ -203,6 +228,11 @@ footer{color:var(--muted);font-size:13px;padding:24px 0 40px;border-top:1px soli
 
   <section id="status" aria-labelledby="h-status">
     <h2 id="h-status">${both("የሲስተም ሁኔታ", "System status")}</h2>
+    ${
+      o.uptime && o.uptime.pct7d != null
+        ? `<div class="uptime"><span>mposmaster.com: <b>${down ? both("አይገኝም", "Down") : both("እየሰራ ነው", "Up")}</b></span><span>${both("ባለፉት 24 ሰዓታት", "Last 24 hours")}: <b>${o.uptime.pct24h ?? "—"}%</b></span><span>${both("ባለፉት 7 ቀናት", "Last 7 days")}: <b>${o.uptime.pct7d}%</b></span></div>`
+        : ""
+    }
     ${open.length ? open.map(issueCard).join("") : `<p class="none">${both("አሁን የሚታወቅ ችግር የለም።", "No known issues right now.")}</p>`}
     ${fixed.length ? `<h2 style="margin-top:18px;font-size:15px;color:var(--muted)">${both("በቅርቡ የተስተካከሉ", "Recently fixed")}</h2>${fixed.map(issueCard).join("")}` : ""}
   </section>

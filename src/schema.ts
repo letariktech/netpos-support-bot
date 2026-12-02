@@ -92,7 +92,15 @@ async function migrateV8(env: Env) {
   await seedIssues(env);
 }
 
-export const SCHEMA_VERSION = "8";
+/** mposmaster monitor results (kept 30 days) */
+async function migrateV9(env: Env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS uptime_checks ( id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, ok INTEGER NOT NULL, code INTEGER, ms INTEGER, error TEXT )`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_uptime_at ON uptime_checks (at)`),
+  ]);
+}
+
+export const SCHEMA_VERSION = "9";
 
 export async function ensureSchema(env: Env): Promise<void> {
   if (ready) return;
@@ -114,7 +122,8 @@ export async function ensureSchema(env: Env): Promise<void> {
   if (version !== "5") await migrateV5(env);
   if (version !== "6") await migrateV6(env);
   if (version !== "7") await migrateV7(env);
-  await migrateV8(env);
+  if (version !== "8") await migrateV8(env);
+  await migrateV9(env);
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   )

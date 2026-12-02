@@ -8,6 +8,7 @@ import type { Env, Role, Staff } from "./types";
 import { QUEUES, ROLES } from "./types";
 import { esc, weekStart } from "./util";
 import { ADMIN_HTML } from "./webapp_html";
+import { siteState, uptimeStats } from "./uptime";
 import { CHECKIN_DAYS, CLEAN_DAYS, MIN_DAYS, endHypercare, hcDay, startHypercare, type Hypercare } from "./hypercare";
 
 /**
@@ -129,7 +130,9 @@ export async function handleWebApp(request: Request, env: Env, apiOverride?: Api
       );
       const oncall = await db.onCall(weekStart(Date.now()));
       const oc = oncall ? await db.staff(oncall) : null;
-      return json({ byStatus, byQueue, byPrio, ...c, oncall: oc ? oc.name : null, roleLabels: ROLE_LABEL });
+      const site = await siteState(db);
+      const up = await uptimeStats(db);
+      return json({ byStatus, byQueue, byPrio, ...c, oncall: oc ? oc.name : null, roleLabels: ROLE_LABEL, site: { down: site.down, since: site.since, last: site.last, error: site.lastError, ...up } });
     }
 
     // ---------------- tickets ----------------

@@ -132,7 +132,7 @@ async function dash() {
       kpi(open, "ክፍት ቲኬቶች") + kpi(d.sla_breached, "SLA ያለፉ (ያልተመለሱ)", d.sla_breached > 0) +
       kpi(d.today_created + " / " + d.today_closed, "ዛሬ፦ የተከፈቱ / የተዘጉ") + kpi(d.week_created + " / " + d.week_closed, "7 ቀን፦ የተከፈቱ / የተዘጉ") +
       kpi(frt, "አማካይ የመጀመሪያ ምላሽ (7 ቀን)") + kpi(d.avg_rating ? "⭐ " + d.avg_rating : "—", "ደረጃ (30 ቀን፣ " + d.ratings + " ግምገማ)") +
-      kpi(d.onboarding_open, "ክፍት ምዝገባዎች") + kpi(d.hypercare_active, "🚀 በHypercare ያሉ ብራንቾች") + kpi(d.faq_opened ? Math.round(d.faq_solved / d.faq_opened * 100) + "%" : "—", "ፈጣን መፍትሄ የፈታው (30 ቀን)") + kpi(d.staff_active, "ንቁ ሰራተኞች") +
+      kpi(d.onboarding_open, "ክፍት ምዝገባዎች") + kpi(d.hypercare_active, "🚀 በHypercare ያሉ ብራንቾች") + kpi(d.faq_opened ? Math.round(d.faq_solved / d.faq_opened * 100) + "%" : "—", "ፈጣን መፍትሄ የፈታው (30 ቀን)") + kpi(d.staff_active, "ንቁ ሰራተኞች") + (d.site ? kpi(d.site.down ? "🔴" : d.site.pct24h == null ? "—" : d.site.pct24h + "%", d.site.down ? "mposmaster አይገኝም · ከ " + when(d.site.since ? d.site.since.replace("T", " ").slice(0, 19) : "") : "mposmaster ሰርቷል (24 ሰ)" + (d.site.pct7d != null ? " · 7 ቀን " + d.site.pct7d + "%" : ""), d.site.down) : "") +
     "</div>" +
     "<h3>ክፍት ቲኬቶች በቡድን</h3><div class='card bars'>" + bars(d.byQueue, (k) => ROLES[k] || k) + "</div>" +
     "<h3>በአስቸኳይነት</h3><div class='card bars'>" + bars(d.byPrio, (k) => ({ P1: "🔴 P1", P2: "🟠 P2", P3: "🟢 P3" }[k] || k)) + "</div>" +
