@@ -616,13 +616,89 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check(p.phones.includes("911223344"), "real eTrade: manager phone");
 }
 
+// ---------- known issues ----------
+{
+  const { handleWebApp } = await import("../src/webapp");
+  const { linkIssueTicket, seedIssues } = await import("../src/issues");
+  await seedIssues(env);
+  const { createHmac } = await import("node:crypto");
+  const sign = (id: number) => {
+    const fields: Record<string, string> = { auth_date: String(Math.floor(Date.now() / 1000)), query_id: "q1", user: JSON.stringify({ id, first_name: "X" }) };
+    const c = Object.keys(fields).sort().map((k) => `${k}=${fields[k]}`).join("\n");
+    const secret = createHmac("sha256", "WebAppData").update(env.BOT_TOKEN).digest();
+    return new URLSearchParams({ ...fields, hash: createHmac("sha256", secret).update(c).digest("hex") }).toString();
+  };
+  const call = async (path: string, as: number, body?: unknown) => {
+    const r = await handleWebApp(new Request("https://bot.example/" + path, { method: body ? "POST" : "GET", headers: { "X-Init-Data": sign(as) }, body: body ? JSON.stringify(body) : undefined }), env, cronApi);
+    return { status: r!.status, data: (await r!.json()) as any };
+  };
+  const seeded = D1.raw.prepare("SELECT COUNT(*) n FROM known_issues WHERE status='draft'").get() as any;
+  check(seeded.n === 5, "known issues: 5 drafts seeded from the review");
+  const kbText = (p: any) => JSON.stringify(p?.reply_markup ?? {});
+  calls.length = 0;
+  await send(cb(MERCHANT, "Sara", "m:faq"));
+  check(!/ki:list/.test(kbText(last("editMessageText")?.p)), "known issues: drafts are hidden from merchants");
+  const lst = await call("api/issues", ADMIN);
+  check(lst.status === 200 && lst.data.issues.length === 5 && lst.data.topics.length >= 7, "known issues: admin list + form options");
+  check((await call("api/issues", MERCHANT)).status === 403, "known issues: merchants can't use the API");
+  const vat = lst.data.issues.find((i: any) => /5%|ቫት/.test(i.title_am) && i.topic === "rcpt");
+  check((await call("api/issues/" + vat.id, ADMIN, { action: "publish" })).status === 200, "known issues: publish");
+  calls.length = 0;
+  await send(cb(MERCHANT, "Sara", "m:faq"));
+  check(/ki:list/.test(kbText(last("editMessageText")?.p)) && /\(1\)/.test(kbText(last("editMessageText")?.p)), "known issues: '⚠️ Known issues (1)' at the top of quick fixes");
+  await send(cb(MERCHANT, "Sara", "faq:t:rcpt"));
+  check(new RegExp("ki:v:" + vat.id).test(kbText(last("editMessageText")?.p)), "known issues: shown above the receipt topic's fixes");
+  await send(cb(MERCHANT, "Sara", "ki:v:" + vat.id));
+  const v1m = last("editMessageText")!.p;
+  check(/Sales/.test(v1m.text) && /ki:me:/.test(kbText(v1m)) && /ki:tk:/.test(kbText(v1m)), "known issues: merchant sees explanation, 🔔 and ticket buttons");
+  await send(cb(MERCHANT, "Sara", "ki:me:" + vat.id));
+  check(!!D1.raw.prepare("SELECT 1 FROM known_issue_subs WHERE issue_id=? AND merchant_id=?").get(vat.id, MERCHANT), "known issues: '🔔 I have this' subscribes the merchant");
+  check(/ሲስተካከል እናሳውቅዎታለን/.test(kbText(last("editMessageText")?.p)), "known issues: button changes to 'we'll tell you'");
+  calls.length = 0;
+  await send(cb(MERCHANT, "Sara", "ki:tk:" + vat.id));
+  check(calls.some((c) => c.m === "sendMessage" && c.p.chat_id === MERCHANT), "known issues: 'open a ticket' starts the ticket questions");
+  const sess = JSON.parse((D1.raw.prepare("SELECT data FROM sessions WHERE tg_id=?").get(MERCHANT) as any).data);
+  check(sess.draft?.faqId === "ki:" + vat.id && sess.draft?.category === "EIMS" && sess.draft?.queue === "L2_EIMS", "known issues: ticket draft carries the issue, category and team");
+  await send(cb(MERCHANT, "Sara", "m:cancel"));
+  // a ticket opened from the issue gets linked, so its topic hears about the fix
+  const tkRow = D1.raw.prepare("SELECT id FROM tickets WHERE merchant_id=? AND status != 'closed' AND topic_id IS NOT NULL ORDER BY id DESC").get(MERCHANT) as any;
+  if (tkRow) await linkIssueTicket(new (await import("../src/db")).Db(env), "ki:" + vat.id, MERCHANT, tkRow.id);
+  // staff list + fix
+  calls.length = 0;
+  await send(cmd(STAFF, "Abebe", "/issues"));
+  check(/የታወቁ ችግሮች/.test(last("sendMessage")!.p.text) && /🔔 1 ነጋዴ/.test(last("sendMessage")!.p.text), "known issues: /issues shows counts to staff");
+  calls.length = 0;
+  await send(cmd(STAFF, "Abebe", "/fixed " + vat.id + " ok"));
+  check(!calls.some((c) => c.m === "sendMessage" && c.p.chat_id === MERCHANT), "known issues: only Admin/Lead can mark fixed");
+  calls.length = 0;
+  await send(cmd(ADMIN, "Admin", "/fixed " + vat.id + " ደረሰኞች አሁን ቫትን በትክክል ያሰላሉ"));
+  const told = calls.find((c) => c.m === "sendMessage" && c.p.chat_id === MERCHANT);
+  check(!!told && /ተስተካክሏል/.test(told.p.text) && /በትክክል ያሰላሉ/.test(told.p.text), "known issues: /fixed tells the subscribed merchant, with the note");
+  check(!tkRow || calls.some((c) => c.m === "sendMessage" && c.p.chat_id === GROUP && c.p.message_thread_id && /የታወቀው ችግር ተስተካክሏል/.test(c.p.text)), "known issues: linked ticket topic gets a note");
+  check((D1.raw.prepare("SELECT status FROM known_issues WHERE id=?").get(vat.id) as any).status === "fixed" && !!(D1.raw.prepare("SELECT notified_at FROM known_issue_subs WHERE issue_id=? AND merchant_id=?").get(vat.id, MERCHANT) as any).notified_at, "known issues: status fixed, merchant marked notified");
+  calls.length = 0;
+  await send(cb(MERCHANT, "Sara", "m:faq"));
+  check(!/ki:list/.test(kbText(last("editMessageText")?.p)), "known issues: fixed issues leave the merchant list");
+  // reopen then fix again: already-told merchants aren't messaged twice
+  await call("api/issues/" + vat.id, ADMIN, { action: "reopen" });
+  const again = await call("api/issues/" + vat.id, ADMIN, { action: "fix", fix_am: "x" });
+  check(again.status === 200 && again.data.notified === 0, "known issues: no duplicate message after reopen + fix");
+  // create / edit / validation
+  check((await call("api/issues", ADMIN, { topic: "nope", title_am: "x", body_am: "y" })).status === 400, "known issues: bad topic rejected");
+  const made = await call("api/issues", ADMIN, { topic: "prn", title_am: "ፕሪንተር ሙከራ", body_am: "ማብራሪያ", category: "HW" });
+  check(made.status === 200 && made.data.id > 0, "known issues: create a new one (draft)");
+  await call("api/issues/" + made.data.id, ADMIN, { action: "edit", topic: "prn", title_am: "ፕሪንተር ተቀይሯል", body_am: "ማብራሪያ 2", category: "HW" });
+  check((D1.raw.prepare("SELECT title_am, status FROM known_issues WHERE id=?").get(made.data.id) as any).title_am === "ፕሪንተር ተቀይሯል", "known issues: edit");
+  check((await call("api/issues/" + made.data.id, ADMIN, { action: "fix" })).status === 400, "known issues: a draft can't be marked fixed");
+}
+
 // self-migration on an empty database
 const fresh = makeD1(false);
 await ensureSchema({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
 check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
-check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "7", "schema version 7");
+check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "8", "schema version 8");
 // upgrade from a v1 database
 const v1 = makeD1(false);
 v1.raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));

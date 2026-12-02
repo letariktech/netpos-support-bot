@@ -1,4 +1,5 @@
 import type { Env } from "./types";
+import { seedIssues } from "./issues";
 
 /** Same as migrations/0001_init.sql — applied automatically on first start, so no manual migration step is needed */
 const SCHEMA_V1 = [
@@ -78,7 +79,20 @@ async function migrateV7(env: Env) {
   ]);
 }
 
-export const SCHEMA_VERSION = "7";
+/** Known issues: problems staff already know about, shown to merchants, with "tell me when fixed" */
+async function migrateV8(env: Env) {
+  await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS known_issues ( id INTEGER PRIMARY KEY AUTOINCREMENT, topic TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'OTHER', queue TEXT, title_am TEXT NOT NULL DEFAULT '', title_en TEXT NOT NULL DEFAULT '', body_am TEXT NOT NULL DEFAULT '', body_en TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft', fix_am TEXT, fix_en TEXT, created_by INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')), published_at TEXT, fixed_at TEXT, fixed_by INTEGER )`,
+    ),
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS known_issue_subs ( issue_id INTEGER NOT NULL, merchant_id INTEGER NOT NULL, ticket_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')), notified_at TEXT, PRIMARY KEY (issue_id, merchant_id) )`,
+    ),
+  ]);
+  await seedIssues(env);
+}
+
+export const SCHEMA_VERSION = "8";
 
 export async function ensureSchema(env: Env): Promise<void> {
   if (ready) return;
@@ -99,7 +113,8 @@ export async function ensureSchema(env: Env): Promise<void> {
   if (version !== "4") await migrateV4(env);
   if (version !== "5") await migrateV5(env);
   if (version !== "6") await migrateV6(env);
-  await migrateV7(env);
+  if (version !== "7") await migrateV7(env);
+  await migrateV8(env);
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   )

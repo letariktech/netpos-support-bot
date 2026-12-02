@@ -1,6 +1,8 @@
 import { Api, Bot, InlineKeyboard } from "grammy";
 import { Db } from "./db";
-import { ROLE_LABEL, prioLabel } from "./i18n";
+import { CATEGORIES, ROLE_LABEL, prioLabel } from "./i18n";
+import { TOPICS } from "./faq";
+import { createIssue, fixIssue, getIssue, listIssues, publishIssue, reopenIssue, unpublishIssue, updateIssue, validateIssue } from "./issues";
 import { closeTicket, pingRole, refreshSummary } from "./tickets";
 import type { Env, Role, Staff } from "./types";
 import { QUEUES, ROLES } from "./types";
@@ -298,6 +300,36 @@ export async function handleWebApp(request: Request, env: Env, apiOverride?: Api
       const action = String(body.action ?? "");
       if (action !== "done" && action !== "cancel") return json({ error: "bad action" }, 400);
       await endHypercare(api, db, hc, action === "done" ? "done" : "cancelled", me.name);
+      return json({ ok: true });
+    }
+
+    // ---------------- known issues ----------------
+    if (path === "issues" && request.method === "GET") {
+      return json({ issues: await listIssues(db), topics: TOPICS.map((t) => ({ id: t.id, label: `${t.icon} ${t.title.am}` })), categories: CATEGORIES.map((c) => ({ id: c.id, label: c.am })), queues: QUEUES.map((q) => ({ id: q, label: ROLE_LABEL[q] })) });
+    }
+    if (path === "issues" && request.method === "POST") {
+      const v = validateIssue(body);
+      if (typeof v === "string") return json({ error: v }, 400);
+      return json({ id: await createIssue(db, v, me.tg_id) });
+    }
+    const km = path.match(/^issues\/(\d+)$/);
+    if (km && request.method === "POST") {
+      const id = Number(km[1]);
+      const issue = await getIssue(db, id);
+      if (!issue) return json({ error: "not found" }, 404);
+      const action = String(body.action ?? "");
+      if (action === "edit") {
+        const v = validateIssue(body);
+        if (typeof v === "string") return json({ error: v }, 400);
+        await updateIssue(db, id, v);
+      } else if (action === "publish") await publishIssue(db, id);
+      else if (action === "unpublish") await unpublishIssue(db, id);
+      else if (action === "reopen") await reopenIssue(db, id);
+      else if (action === "fix") {
+        if (issue.status !== "open") return json({ error: "የታተመ ችግር ብቻ ነው ተስተካክሏል የሚባለው" }, 400);
+        const r = await fixIssue(api, db, id, String(body.fix_am ?? "").trim(), String(body.fix_en ?? "").trim(), me.tg_id, me.name);
+        return json({ ok: true, ...r });
+      } else return json({ error: "bad action" }, 400);
       return json({ ok: true });
     }
 

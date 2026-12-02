@@ -3,6 +3,7 @@ import type { Db } from "./db";
 import { CATEGORIES, SECTORS, catLabel, prioLabel, t } from "./i18n";
 import { cbMsg, flush, rememberMenu, track } from "./cleanup";
 import { registerFaq } from "./faq";
+import { linkIssueTicket } from "./issues";
 import { activeHypercare, markHypercareProblem } from "./hypercare";
 import { registerOnboarding } from "./onboard";
 import { onRemoteMessage } from "./remote";
@@ -291,6 +292,7 @@ export function registerMerchant(bot: Bot, env: Env, db: Db) {
       note: [hcNote, d.faq ? `❓ ፈጣን መፍትሄ ተሞክሯል፦ ${d.faq}` : null, repeated ? "💡 ነጋዴው ይህን መፍትሄ ደጋግሞ ሞክሮ አልተፈታለትም — 🖥 የርቀት እገዛ ይመከራል" : null].filter(Boolean).join("\n") || null,
     });
     await db.event(tk.id, u.tg_id, "created", d.preview?.slice(0, 200));
+    await linkIssueTicket(db, d.faqId, u.tg_id, tk.id); // opened from a known issue → hears about the fix
     let ok = false;
     try {
       ok = await openTicketTopic(ctx.api, env, db, tk, u, d.msgs);

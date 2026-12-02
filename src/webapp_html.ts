@@ -39,7 +39,7 @@ h3{margin:18px 4px 8px;font-size:13px;color:var(--hint);font-weight:600;text-tra
 .p1{background:#ffe3e3;color:#c92a2a}.p2{background:#fff0d6;color:#b35c00}.p3{background:#e6f4ea;color:#2b8a3e}
 .st-new{background:#e7f0ff;color:#1c5fd1}.st-taken{background:#efe7ff;color:#6741d9}.st-waiting{background:#fff3bf;color:#946200}.st-closed{background:var(--bg2);color:var(--hint)}
 .filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+select,input,textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
 input[type=search]{flex:1 1 100%}
 .btn{border:0;border-radius:10px;padding:9px 12px;font:inherit;font-weight:600;background:var(--btn);color:var(--btnfg);cursor:pointer}
 .btn.ghost{background:var(--bg2);color:var(--fg)}.btn.red{background:var(--red);color:#fff}.btn.green{background:var(--green);color:#fff}
@@ -65,6 +65,7 @@ input[type=search]{flex:1 1 100%}
     <button data-tab="dash" class="on">ዳሽቦርድ</button>
     <button data-tab="tickets">ቲኬቶች</button>
     <button data-tab="hc">🚀 Hypercare</button>
+    <button data-tab="issues">⚠️ ችግሮች</button>
     <button data-tab="staff">ሰራተኞች</button>
   </nav>
 </header>
@@ -107,7 +108,7 @@ document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
   tab = b.dataset.tab; render();
 });
-function render() { ({ dash, tickets, hc, staff })[tab]().catch(showErr); }
+function render() { ({ dash, tickets, hc, issues, staff })[tab]().catch(showErr); }
 function showErr(e) {
   const m = String(e.message || e);
   $("#main").innerHTML = '<div class="err">' + esc(m === "unauthorized" ? "ይህን ገጽ ከቦቱ ውስጥ (/admin) ይክፈቱት።" : m === "forbidden" ? "ይህ ገጽ ለAdmin እና ለTeam Lead ብቻ ነው።" : m) + "</div>";
@@ -240,6 +241,88 @@ async function hc() {
     if (!(await confirmBox(done ? "Hypercare ይጠናቀቅ? ነጋዴው መልእክት ይደርሰዋል።" : "Hypercare ይሰረዝ? (ለነጋዴው መልእክት አይላክም)"))) return;
     await act("hypercare/" + b.dataset.hc, { action: b.dataset.a }).catch(() => 0); render();
   });
+}
+
+// ---------------- known issues ----------------
+const ISTATUS = { open: "🟠 ታትሟል", draft: "📝 ረቂቅ", fixed: "✅ ተስተካክሏል" };
+let IMETA = null;
+async function issues() {
+  const d = await api("issues");
+  IMETA = d;
+  const by = (st) => d.issues.filter((i) => i.status === st);
+  const topicLabel = (id) => (d.topics.find((t) => t.id === id) || {}).label || id;
+  const row = (i) =>
+    '<div class="item"><div class="l1"><span><b>' + esc(i.title_am || i.title_en) + '</b></span><span class="pill">' + ISTATUS[i.status] + "</span></div>" +
+    '<div class="sub">' + esc(topicLabel(i.topic)) + " · 🔔 " + i.subs + " ነጋዴ · 🎫 " + i.tickets + " ቲኬት" +
+      (i.status === "fixed" ? " · ተስተካክሏል " + when(i.fixed_at) : i.published_at ? " · ታትሟል " + when(i.published_at) : "") + "</div>" +
+    '<div class="actions">' +
+      (i.status === "draft" ? '<button class="btn green" data-ia="publish" data-id="' + i.id + '">📢 ለነጋዴዎች አትም</button><button class="btn ghost" data-edit="' + i.id + '">✏️ አስተካክል</button>' : "") +
+      (i.status === "open" ? '<button class="btn green" data-fix="' + i.id + '">✅ ተስተካክሏል</button><button class="btn ghost" data-edit="' + i.id + '">✏️ አስተካክል</button><button class="btn ghost" data-ia="unpublish" data-id="' + i.id + '">↩️ ወደ ረቂቅ</button>' : "") +
+      (i.status === "fixed" ? '<button class="btn ghost" data-ia="reopen" data-id="' + i.id + '">↩️ እንደገና ክፈት</button>' : "") +
+    "</div></div>";
+  const section = (title, list, empty) => "<h3>" + title + " (" + list.length + ")</h3><div class='list staff'>" + (list.length ? list.map(row).join("") : '<div class="empty">' + empty + "</div>") + "</div>";
+  $("#main").innerHTML =
+    '<div class="card muted" style="font-size:13px">እዚህ የሚመዘገቡት mposmaster ላይ አውቀናቸው እየተስተካከሉ ያሉ ችግሮች ናቸው። የታተሙት በቦቱ ፈጣን መፍትሄዎች ላይ ለነጋዴዎች ይታያሉ፤ ነጋዴው \"🔔 ይህ ችግር አለብኝ\" ይላል። \"✅ ተስተካክሏል\" ሲጫን ሁሉም መልእክት ይደርሳቸዋል።</div>' +
+    '<div class="actions" style="margin-bottom:6px"><button class="btn" id="newIssue">➕ አዲስ ችግር መዝግብ</button></div>' +
+    section("🟠 ለነጋዴዎች የታተሙ", by("open"), "የታተመ ችግር የለም") +
+    section("📝 ረቂቆች", by("draft"), "ረቂቅ የለም") +
+    (by("fixed").length ? section("✅ የተስተካከሉ (30 ቀን)", by("fixed"), "") : "");
+  $("#newIssue").onclick = () => issueForm(null);
+  document.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => issueForm(d.issues.find((i) => String(i.id) === b.dataset.edit)));
+  document.querySelectorAll("[data-fix]").forEach((b) => b.onclick = () => fixForm(d.issues.find((i) => String(i.id) === b.dataset.fix)));
+  document.querySelectorAll("[data-ia]").forEach((b) => b.onclick = async () => {
+    const q = { publish: "ለነጋዴዎች ይታተም? በፈጣን መፍትሄዎች ላይ ይታያል።", unpublish: "ከነጋዴዎች ይደበቅ (ወደ ረቂቅ)?", reopen: "እንደገና ይከፈት? (ችግሩ ተመልሷል)" }[b.dataset.ia];
+    if (!(await confirmBox(q))) return;
+    await act("issues/" + b.dataset.id, { action: b.dataset.ia }).catch(() => 0); render();
+  });
+}
+function opt(list, cur, blank) {
+  return (blank ? '<option value="">' + blank + "</option>" : "") + list.map((x) => '<option value="' + x.id + '"' + (x.id === cur ? " selected" : "") + ">" + esc(x.label) + "</option>").join("");
+}
+function issueForm(i) {
+  const m = IMETA, v = i || { topic: "rcpt", category: "EIMS", queue: "", title_am: "", title_en: "", body_am: "", body_en: "" };
+  const ta = (id, val, ph) => '<textarea id="' + id + '" rows="5" style="width:100%" placeholder="' + ph + '">' + esc(val) + "</textarea>";
+  $("#panel").innerHTML =
+    "<h3>" + (i ? "✏️ ችግሩን አስተካክል" : "➕ አዲስ የታወቀ ችግር") + "</h3>" +
+    '<div style="display:grid;gap:8px">' +
+      '<label class="muted">የፈጣን መፍትሄ ርዕስ<select id="fTopic" style="width:100%">' + opt(m.topics, v.topic) + "</select></label>" +
+      '<label class="muted">ነጋዴው ቲኬት ቢከፍት — ምድብ<select id="fCat" style="width:100%">' + opt(m.categories, v.category) + "</select></label>" +
+      '<label class="muted">ቲኬቱ የሚሄድበት ቡድን<select id="fQueue" style="width:100%">' + opt(m.queues, v.queue || "", "— እንደ ምድቡ —") + "</select></label>" +
+      '<input id="fTitleAm" placeholder="ርዕስ (አማርኛ) — ነጋዴው የሚያየው" value="' + esc(v.title_am) + '">' +
+      '<input id="fTitleEn" placeholder="Title (English)" value="' + esc(v.title_en) + '">' +
+      ta("fBodyAm", v.body_am, "ምን እየሆነ ነው? እስከዚያው ምን ያድርጉ? (አማርኛ)") +
+      ta("fBodyEn", v.body_en, "What is happening? What to do meanwhile? (English)") +
+      '<div class="muted" style="font-size:12.5px">ለደማቅ ጽሑፍ &lt;b&gt;…&lt;/b&gt; መጠቀም ይቻላል።</div>' +
+    "</div>" +
+    '<div class="actions"><button class="btn" id="fSave">💾 አስቀምጥ</button><button class="btn ghost" id="fCancel">ተው</button></div>';
+  $("#sheet").classList.add("on");
+  $("#fCancel").onclick = closeSheet;
+  $("#fSave").onclick = async () => {
+    const body = { topic: $("#fTopic").value, category: $("#fCat").value, queue: $("#fQueue").value, title_am: $("#fTitleAm").value, title_en: $("#fTitleEn").value, body_am: $("#fBodyAm").value, body_en: $("#fBodyEn").value };
+    $("#fSave").disabled = true;
+    try {
+      if (i) await api("issues/" + i.id, { body: Object.assign({ action: "edit" }, body) });
+      else await api("issues", { body });
+      haptic(); closeSheet();
+    } catch (e) { toast(e.message); $("#fSave").disabled = false; }
+  };
+}
+function fixForm(i) {
+  $("#panel").innerHTML =
+    "<h3>✅ ተስተካክሏል — " + esc(i.title_am || i.title_en) + "</h3>" +
+    '<div class="muted" style="font-size:13px;margin-bottom:8px">' + i.subs + " ነጋዴ መልእክት ይደርሳቸዋል" + (i.tickets ? "፤ " + i.tickets + " ቲኬት ላይ ማስታወሻ ይገባል" : "") + "። ምን እንደተስተካከለ በአጭሩ ይጻፉ (አማራጭ)።</div>" +
+    '<textarea id="xAm" rows="3" style="width:100%" placeholder="ለምሳሌ፦ አሁን ደረሰኞች ቫትን በትክክል (15%) ያሰላሉ።"></textarea>' +
+    '<textarea id="xEn" rows="3" style="width:100%;margin-top:8px" placeholder="e.g. Receipts now calculate VAT correctly (15%)."></textarea>' +
+    '<div class="actions"><button class="btn green" id="xGo">✅ ተስተካክሏል፤ ላክ</button><button class="btn ghost" id="xCancel">ተው</button></div>';
+  $("#sheet").classList.add("on");
+  $("#xCancel").onclick = closeSheet;
+  $("#xGo").onclick = async () => {
+    $("#xGo").disabled = true;
+    try {
+      const r = await api("issues/" + i.id, { body: { action: "fix", fix_am: $("#xAm").value, fix_en: $("#xEn").value } });
+      haptic(); closeSheet(); toast("✅ " + r.notified + " ነጋዴ መልእክት ደርሶታል" + (r.failed ? "፤ " + r.failed + " አልደረሰም" : ""));
+    } catch (e) { toast(e.message); $("#xGo").disabled = false; }
+  };
 }
 
 // ---------------- staff ----------------

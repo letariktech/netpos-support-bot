@@ -3,6 +3,7 @@ import type { Db } from "./db";
 import { t } from "./i18n";
 import type { Draft, Env, Lang, Role, User } from "./types";
 import { esc } from "./util";
+import { issueRowsForTopic, issuesTopicRow, registerIssues } from "./issues";
 
 /**
  * Quick fixes: merchants pick a topic → a problem → follow the steps one at a time.
@@ -185,11 +186,15 @@ export function registerFaq(
   startTicket: (ctx: Context, u: User, draft: Draft) => Promise<void>,
   afterFix: (ctx: Context, u: User) => Promise<void>,
 ) {
+  registerIssues(bot, _env, db, me, startTicket);
+
   const log = (a: string, u: number, outcome: string, step: number) =>
     db.faqEvent(a, u, outcome, step).catch((e) => console.log("faq log failed", String(e)));
 
   async function showTopics(ctx: Context, u: User) {
     const rows = TOPICS.map((tp) => [InlineKeyboard.text(`${tp.icon} ${tx(tp.title, u.lang)}`, `faq:t:${tp.id}`)]);
+    const known = await issuesTopicRow(db, u.lang); // published known issues go first
+    if (known) rows.unshift(known);
     rows.push([InlineKeyboard.text(t(u.lang, "faqNotListed"), "faq:other")]);
     rows.push([InlineKeyboard.text(t(u.lang, "btnBack"), "m:menu")]);
     await ctx.editMessageText(t(u.lang, "faqTopics"), { parse_mode: "HTML", reply_markup: InlineKeyboard.from(rows) });
@@ -207,10 +212,11 @@ export function registerFaq(
     const tp = TOPICS.find((x) => x.id === ctx.match[1]);
     if (!tp) return showTopics(ctx, u);
     const list = ready().filter((a) => a.topic === tp.id);
-    const rows = list.map((a) => [InlineKeyboard.text(tx(a.title, u.lang), `faq:a:${a.id}`)]);
+    const issues = await issueRowsForTopic(db, tp.id, u.lang);
+    const rows = [...issues, ...list.map((a) => [InlineKeyboard.text(tx(a.title, u.lang), `faq:a:${a.id}`)])];
     rows.push([InlineKeyboard.text(t(u.lang, "faqNotListed"), `faq:other:${tp.id}`)]);
     rows.push([InlineKeyboard.text(t(u.lang, "btnBack"), "m:faq")]);
-    const head = `${tp.icon} <b>${esc(tx(tp.title, u.lang))}</b>\n\n${t(u.lang, list.length ? "faqPick" : "faqTopicSoon")}`;
+    const head = `${tp.icon} <b>${esc(tx(tp.title, u.lang))}</b>\n\n${t(u.lang, list.length || issues.length ? "faqPick" : "faqTopicSoon")}`;
     await ctx.editMessageText(head, { parse_mode: "HTML", reply_markup: InlineKeyboard.from(rows) });
   });
 
