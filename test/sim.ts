@@ -802,7 +802,7 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check(sms.length === 2 && calls.some((c) => c.m === "sendMessage" && /ጽሑፍ ብቻ ነው/.test(c.p.text)), "sms: photos can't go by SMS, staff told");
   smsFail = true;
   await topicMsg(99104, { text: "ሌላ መልእክት" });
-  check(calls.some((c) => c.m === "sendMessage" && /SMS አልተላከም \(insufficient balance\)/.test(c.p.text)), "sms: AfroMessage error shown to staff with the reason");
+  check(calls.some((c) => c.m === "sendMessage" && /SMS አልተላከም \(HTTP 200: insufficient balance\)/.test(c.p.text)), "sms: AfroMessage error shown to staff with the reason");
   smsFail = false;
   await topicMsg(99105, { text: "/close", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
   const last = sms[sms.length - 1];
@@ -814,6 +814,12 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   await webTicket(new Request("https://bot.example/help/ticket", { method: "POST", body: JSON.stringify({ name: "Almaz", phone: "0933000333", text: "ማሽኑ አይበራም ዛሬ" }) }), env, cronApi);
   check(sms.length === before && (D1.raw.prepare("SELECT error FROM sms_log ORDER BY id DESC").get() as any).error === "limit", "sms: daily cap stops sending");
   D1.raw.exec("DELETE FROM sms_log WHERE ticket_id IS NULL");
+  // a non-JSON reply (HTML block page) is shown with its HTTP status, not as "null"
+  setSmsFetcher((async () => new Response("<html><body><h1>403 Forbidden</h1></body></html>", { status: 403 })) as any);
+  calls.length = 0;
+  await send(priv(ADMIN, "Admin", { text: "/smstest 0911223344", entities: [{ type: "bot_command", offset: 0, length: 8 }] }));
+  check(calls.some((c) => c.m === "sendMessage" && /HTTP 403: 403 Forbidden/.test(c.p.text) && /TOKEN ✅/.test(c.p.text)), "sms: /smstest shows the HTTP status and body of a failed send");
+
   delete env.AFROMESSAGE_TOKEN;
   delete env.AFROMESSAGE_FROM;
   setSmsFetcher(null);

@@ -18,7 +18,7 @@ export const SMS_REPLY_MAX = 300;
 const PER_TICKET_MAX = 15;
 const DAILY_MAX_DEFAULT = 300;
 
-export type SmsKind = "confirm" | "reply" | "closed";
+export type SmsKind = "confirm" | "reply" | "closed" | "test";
 export interface SmsResult {
   ok: boolean;
   skipped?: "off" | "phone" | "limit";
@@ -66,12 +66,19 @@ export async function sendSms(env: Env, db: Db, to: string | null | undefined, m
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(15000),
     });
-    const j = (await r.json().catch(() => null)) as { acknowledge?: string; response?: Record<string, unknown> } | null;
+    const raw = await r.text().catch(() => "");
+    let j: { acknowledge?: string; response?: Record<string, unknown> } | null = null;
+    try {
+      j = JSON.parse(raw);
+    } catch {
+      /* not JSON: an HTML error page, a block page or an empty body */
+    }
     if (r.ok && j?.acknowledge === "success") {
       res = { ok: true, id: String(j.response?.message_id ?? "") || undefined };
     } else {
       const errs = j?.response?.errors;
-      res = { ok: false, error: (Array.isArray(errs) ? errs.join("; ") : JSON.stringify(j?.response ?? j ?? null)).slice(0, 200) || `HTTP ${r.status}` };
+      const detail = Array.isArray(errs) ? errs.join("; ") : j ? JSON.stringify(j.response ?? j) : raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "empty reply";
+      res = { ok: false, error: `HTTP ${r.status}: ${detail}`.slice(0, 200) };
     }
   } catch (e) {
     res = { ok: false, error: String(e).slice(0, 200) };
@@ -88,7 +95,7 @@ async function log(db: Db, ticketId: number | null, phone: string, kind: SmsKind
 }
 
 /** short texts: Amharic SMS cost 1 part per 70 characters */
-export function smsText(lang: Lang, kind: SmsKind, o: { id: number; phone: string; text?: string; auto?: boolean }): string {
+export function smsText(lang: Lang, kind: Exclude<SmsKind, "test">, o: { id: number; phone: string; text?: string; auto?: boolean }): string {
   const no = ticketNo(o.id);
   if (lang === "en") {
     if (kind === "confirm") return `NetPOS Support: we received your request. Ticket ${no}. We will reply by SMS or call you.`;

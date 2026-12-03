@@ -10,6 +10,25 @@ import { SMS_REPLY_MAX, sendSms, smsEnabled, smsText } from "./sms";
 const REQUESTABLE: Role[] = ["LEAD", "L1", "L2_EIMS", "L2_ONBOARD", "L2_HW", "L3", "SALES"];
 
 export function registerStaff(bot: Bot, env: Env, db: Db) {
+  // ---------- /smstest 09…: Admin/Lead check that AfroMessage SMS works ----------
+  bot.command("smstest", async (ctx) => {
+    if (!ctx.from) return;
+    const s = await db.activeStaff(ctx.from.id, ctx.from.first_name, ctx.from.username);
+    if (!s || !["ADMIN", "LEAD"].includes(s.role)) return;
+    const set = (v?: string) => (v ? "✅" : "—");
+    const head = `📱 SMS (AfroMessage)\nTOKEN ${set(env.AFROMESSAGE_TOKEN)} · FROM ${set(env.AFROMESSAGE_FROM)} · SENDER ${env.AFROMESSAGE_SENDER ? esc(env.AFROMESSAGE_SENDER) : "—"}`;
+    const phone = (ctx.match ?? "").toString().trim();
+    if (!phone) return void (await ctx.reply(`${head}\n\nአጠቃቀም፦ /smstest 09XXXXXXXX`, { parse_mode: "HTML" }));
+    if (!smsEnabled(env)) return void (await ctx.reply(`${head}\n\n⚠️ AFROMESSAGE_TOKEN አልገባም — SMS ጠፍቷል።`, { parse_mode: "HTML" }));
+    const r = await sendSms(env, db, phone, "NetPOS Support: የSMS ሙከራ / SMS test ✅", "test", null);
+    const res = r.ok
+      ? `✅ AfroMessage ተቀብሎታል${r.id ? ` (id ${esc(r.id)})` : ""}። ስልኩ ላይ ካልደረሰ AfroMessage ዳሽቦርድ ውስጥ ያለውን log ይመልከቱ።`
+      : r.skipped === "phone"
+        ? "⚠️ ስልክ ቁጥሩ ትክክል አይደለም (09… ወይም 07…)።"
+        : `❌ አልተላከም፦ <code>${esc(r.error ?? r.skipped ?? "")}</code>`;
+    await ctx.reply(`${head}\n\n${res}`, { parse_mode: "HTML" });
+  });
+
   // ---------- /setup in the staff group ----------
   bot.chatType(["group", "supergroup"]).command("setup", async (ctx) => {
     const s = await db.activeStaff(ctx.from.id, ctx.from.first_name, ctx.from.username);
