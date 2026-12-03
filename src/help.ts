@@ -103,7 +103,7 @@ export async function webTicket(request: Request, env: Env, apiOverride?: Api): 
   if ((perPhone?.n ?? 0) >= 3 || (lastHour?.n ?? 0) >= 30) return json({ error: "limit" }, 429);
 
   // a web visitor has no Telegram account: a negative id keeps them apart from real users
-  const uid = -Date.now();
+  const uid = -(Date.now() * 1000 + Math.floor(Math.random() * 1000)); // unique even for two forms in the same millisecond
   await db.raw.prepare("INSERT INTO users (tg_id, lang, kind, first_name, phone, tin) VALUES (?, ?, 'web', ?, ?, ?)").bind(uid, str("lang", 2) === "en" ? "en" : "am", name, phone, tin || null).run();
   const user = (await db.user(uid)) as User;
   const tk = await db.createTicket({
