@@ -3,6 +3,7 @@ import type { Db } from "./db";
 import { CATEGORIES, ROLE_LABEL, catLabel, prioLabel, t } from "./i18n";
 import type { Env, Role, Staff, Ticket, User } from "./types";
 import { esc, isWorkingTime, nowDb, personLink, ticketNo, weekStart } from "./util";
+import { sendSms, smsEnabled, smsText } from "./sms";
 
 const TOPIC_COLOR = { P1: 0xfb6f5f, P2: 0xffd67e, P3: 0x6fb9f0, LEAD: 0x8eee98 } as const;
 
@@ -191,6 +192,12 @@ export async function closeTicket(api: Api, db: Db, tk: Ticket, actor: number | 
   const m = await db.user(tk.merchant_id);
   const lang = m?.lang ?? "am";
   const no = ticketNo(tk.id);
+  if (tk.kind === "web") {
+    // not on Telegram: tell them by SMS (when AfroMessage is set up)
+    const env = db.config;
+    if (smsEnabled(env)) await sendSms(env, db, m?.phone, smsText(lang, "closed", { id: tk.id, phone: env.SUPPORT_PHONE, auto }), "closed", tk.id);
+    return;
+  }
   try {
     if (auto) {
       await api.sendMessage(tk.merchant_id, t(lang, "autoClosed", { no }), { parse_mode: "HTML" });

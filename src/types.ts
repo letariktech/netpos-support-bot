@@ -14,6 +14,13 @@ export interface Env {
   /** own RustDesk server for remote help (optional; RustDesk's public servers otherwise) */
   RUSTDESK_ID_SERVER?: string;
   RUSTDESK_KEY?: string;
+  /** AfroMessage SMS (Cloudflare secret); SMS is off without it */
+  AFROMESSAGE_TOKEN?: string;
+  /** AfroMessage identifier id and approved sender name (optional) */
+  AFROMESSAGE_FROM?: string;
+  AFROMESSAGE_SENDER?: string;
+  /** most SMS sent per 24 hours (default 300) */
+  SMS_DAILY_MAX?: string;
 }
 
 export type Lang = "am" | "en";

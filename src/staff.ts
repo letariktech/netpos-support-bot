@@ -5,6 +5,7 @@ import { scheduleDelete } from "./cleanup";
 import { clearPing, closeTicket, escalateKeyboard, pingRole, refreshSummary, relayToMerchant, staffKeyboard } from "./tickets";
 import { QUEUES, type Env, type Role } from "./types";
 import { esc, nowDb, personLink, weekStart } from "./util";
+import { SMS_REPLY_MAX, sendSms, smsEnabled, smsText } from "./sms";
 
 const REQUESTABLE: Role[] = ["LEAD", "L1", "L2_EIMS", "L2_ONBOARD", "L2_HW", "L3", "SALES"];
 
@@ -185,10 +186,32 @@ export function registerStaff(bot: Bot, env: Env, db: Db) {
     }
     if (tk.kind === "web") {
       const m = await db.user(tk.merchant_id);
-      const w = await ctx.reply(`🌐 ይህ ቲኬት ከድህረ ገጹ የመጣ ነው፤ ደንበኛው ቴሌግራም ላይ የለም — መልእክቱ አልተላከም። በስልክ ይደውሉ፦ ${m?.phone ?? "—"}`, {
-        reply_parameters: { message_id: ctx.message.message_id },
-      });
-      await scheduleDelete(db, ctx.chat.id, w.message_id, 120);
+      const env = db.config;
+      const note = async (msg: string, secs = 120) => {
+        const w = await ctx.reply(msg, { reply_parameters: { message_id: ctx.message.message_id } });
+        await scheduleDelete(db, ctx.chat.id, w.message_id, secs);
+      };
+      if (!smsEnabled(env)) return note(`🌐 ይህ ቲኬት ከድህረ ገጹ የመጣ ነው፤ ደንበኛው ቴሌግራም ላይ የለም — መልእክቱ አልተላከም። በስልክ ይደውሉ፦ ${m?.phone ?? "—"}`);
+      if (!text) return note(`📱 በSMS መላክ የሚቻለው ጽሑፍ ብቻ ነው (ፎቶ/ፋይል አይሄድም)። በስልክ ይደውሉ፦ ${m?.phone ?? "—"}`);
+      if (text.length > SMS_REPLY_MAX) return note(`📱 መልእክቱ ረጅም ነው (${text.length}/${SMS_REPLY_MAX} ፊደል)፤ አሳጥረው እንደገና ይላኩ ወይም ይደውሉ፦ ${m?.phone ?? "—"}`);
+      const r = await sendSms(env, db, m?.phone, smsText(m?.lang ?? "am", "reply", { id: tk.id, phone: env.SUPPORT_PHONE, text }), "reply", tk.id);
+      if (!r.ok) {
+        const why = r.skipped === "phone" ? "ስልክ ቁጥሩ ትክክል አይደለም" : r.skipped === "limit" ? "የSMS ገደብ ደርሷል" : (r.error ?? "");
+        return note(`⚠️ SMS አልተላከም (${why})። በስልክ ይደውሉ፦ ${m?.phone ?? "—"}`, 300);
+      }
+      await db.event(tk.id, s.tg_id, "staff_msg", "sms");
+      const changes: Record<string, unknown> = {};
+      if (!tk.first_response_at) changes.first_response_at = nowDb();
+      if (tk.status === "new") {
+        changes.status = "taken";
+        changes.assignee_id = s.tg_id;
+        await clearPing(ctx.api, db, tk);
+      }
+      if (Object.keys(changes).length) {
+        await db.update(tk.id, changes);
+        await refreshSummary(ctx.api, db, (await db.ticket(tk.id))!);
+      }
+      await ctx.react("👍").catch(() => undefined);
       return;
     }
     const hasMedia = !text;

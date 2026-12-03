@@ -4,6 +4,7 @@ import { Db } from "./db";
 import { CATEGORIES } from "./i18n";
 import { openTicketTopic } from "./tickets";
 import { ticketNo } from "./util";
+import { sendSms, smsEnabled, smsText } from "./sms";
 import type { KnownIssue } from "./issues";
 import type { Env, User } from "./types";
 import { siteState, uptimeStats, type SiteState } from "./uptime";
@@ -112,7 +113,9 @@ export async function webTicket(request: Request, env: Env, apiOverride?: Api): 
     category,
     priority: "P3",
     queue: CATEGORIES.find((c) => c.id === category)?.queue ?? "L1",
-    note: `🌐 ከድህረ ገጹ (Help Center) የመጣ — ደንበኛው ቴሌግራም ላይ የለም፤ በስልክ ይደውሉ፦ ${phone}`,
+    note: smsEnabled(env)
+      ? `🌐 ከድህረ ገጹ (Help Center) የመጣ — ደንበኛው ቴሌግራም ላይ የለም። እዚህ የሚጽፉት መልእክት በSMS ይደርሰዋል (እስከ 300 ፊደል)፤ ወይም ይደውሉ፦ ${phone}`
+      : `🌐 ከድህረ ገጹ (Help Center) የመጣ — ደንበኛው ቴሌግራም ላይ የለም፤ በስልክ ይደውሉ፦ ${phone}`,
   });
   await db.event(tk.id, null, "created", text.slice(0, 200));
   const api = apiOverride ?? new Api(env.BOT_TOKEN);
@@ -130,6 +133,15 @@ export async function webTicket(request: Request, env: Env, apiOverride?: Api): 
     console.log("web ticket topic failed", String(e));
   }
   if (!ok) return json({ error: "down" }, 503);
+  if (smsEnabled(env)) {
+    const r = await sendSms(env, db, phone, smsText(user.lang, "confirm", { id: tk.id, phone: env.SUPPORT_PHONE }), "confirm", tk.id);
+    const gid = await db.groupId();
+    if (gid && tk.topic_id) {
+      await api
+        .sendMessage(gid, r.ok ? "📱 የማረጋገጫ SMS ለደንበኛው ተልኳል።" : `⚠️ የማረጋገጫ SMS አልተላከም (${r.error ?? r.skipped ?? ""})።`, { message_thread_id: tk.topic_id })
+        .catch(() => undefined);
+    }
+  }
   return json({ ok: true, no: ticketNo(tk.id) });
 }
 
@@ -372,8 +384,8 @@ footer{color:var(--muted);font-size:13px;padding:24px 0 40px;border-top:1px soli
   });
   var form = document.getElementById("tform"), tmsg = document.getElementById("tmsg");
   var MSG = {
-    am: { name: "ስምዎን ያስገቡ።", phone: "ትክክለኛ የኢትዮጵያ ስልክ ቁጥር ያስገቡ (09… ወይም 07…)።", tin: "TIN 10 አሃዝ ነው።", text: "ችግሩን በጥቂት ቃላት ይግለጹ።", limit: "ብዙ ጥያቄ ተልኳል፤ እባክዎ ቆይተው ይሞክሩ ወይም ይደውሉልን።", down: "አሁን መላክ አልተቻለም፤ እባክዎ ይደውሉልን።", ok: "✅ ተልኳል። የቲኬት ቁጥርዎ፦ ", ok2: "። በስራ ሰዓት በስልክ እናገኝዎታለን።", sending: "በመላክ ላይ…" },
-    en: { name: "Please enter your name.", phone: "Enter a valid Ethiopian phone number (09… or 07…).", tin: "TIN has 10 digits.", text: "Please describe the problem in a few words.", limit: "Too many requests; please try later or call us.", down: "Couldn't send right now; please call us.", ok: "✅ Sent. Your ticket number: ", ok2: ". We'll call you during working hours.", sending: "Sending…" }
+    am: { name: "ስምዎን ያስገቡ።", phone: "ትክክለኛ የኢትዮጵያ ስልክ ቁጥር ያስገቡ (09… ወይም 07…)።", tin: "TIN 10 አሃዝ ነው።", text: "ችግሩን በጥቂት ቃላት ይግለጹ።", limit: "ብዙ ጥያቄ ተልኳል፤ እባክዎ ቆይተው ይሞክሩ ወይም ይደውሉልን።", down: "አሁን መላክ አልተቻለም፤ እባክዎ ይደውሉልን።", ok: "✅ ተልኳል። የቲኬት ቁጥርዎ፦ ", ok2: "። በስራ ሰዓት በSMS ወይም በስልክ እናገኝዎታለን።", sending: "በመላክ ላይ…" },
+    en: { name: "Please enter your name.", phone: "Enter a valid Ethiopian phone number (09… or 07…).", tin: "TIN has 10 digits.", text: "Please describe the problem in a few words.", limit: "Too many requests; please try later or call us.", down: "Couldn't send right now; please call us.", ok: "✅ Sent. Your ticket number: ", ok2: ". We'll text or call you during working hours.", sending: "Sending…" }
   };
   form.addEventListener("submit", function (e) {
     e.preventDefault();

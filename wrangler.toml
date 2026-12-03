@@ -28,8 +28,13 @@ ETRADE_PROXY_URL = "https://netpos.app.aletcloud.com"
 RUSTDESK_ID_SERVER = ""
 RUSTDESK_KEY = ""
 
+# SMS for Help Center (web-form) tickets through AfroMessage — off until AFROMESSAGE_TOKEN is set.
+# Optional plain variables (Cloudflare dashboard → Variables): AFROMESSAGE_FROM (identifier id),
+# AFROMESSAGE_SENDER (approved sender name), SMS_DAILY_MAX (default 300 per 24 hours).
+
 # Secret (never put it in this file — the repo is public):
 #   BOT_TOKEN  — Cloudflare dashboard → Worker → Settings → Variables and Secrets → Add (type: Secret)
 #   or: npx wrangler secret put BOT_TOKEN
+#   AFROMESSAGE_TOKEN — the API token from the AfroMessage dashboard (type: Secret), same place
 # The webhook secret is derived from BOT_TOKEN automatically (set WEBHOOK_SECRET only to override).
 # After deploying, open the Worker URL once in a browser: it connects the Telegram webhook itself.

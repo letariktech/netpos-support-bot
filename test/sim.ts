@@ -771,13 +771,61 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   check((await post({ name: "Hana", phone: "0911000111", text: "አራተኛ ጥያቄ ነው ይሄ" })).status === 429, "web ticket: 3 per phone per day");
 }
 
+// ---------- SMS (AfroMessage) for web tickets ----------
+{
+  const { webTicket } = await import("../src/help");
+  const { setSmsFetcher, normPhone } = await import("../src/sms");
+  const sms: { url: string; auth: string; body: any }[] = [];
+  let smsFail = false;
+  setSmsFetcher((async (url: any, init: any) => {
+    sms.push({ url: String(url), auth: init.headers.Authorization, body: JSON.parse(init.body) });
+    const j = smsFail ? { acknowledge: "error", response: { errors: ["insufficient balance"] } } : { acknowledge: "success", response: { status: "Send", message_id: "m" + sms.length } };
+    return new Response(JSON.stringify(j), { status: 200 });
+  }) as any);
+  check(normPhone("0911 22 33 44") === "+251911223344" && normPhone("251711223344") === "+251711223344" && normPhone("12345") === null, "sms: phone numbers normalised");
+  env.AFROMESSAGE_TOKEN = "AFRO-T";
+  env.AFROMESSAGE_FROM = "ID1";
+  calls.length = 0;
+  const r = await webTicket(new Request("https://bot.example/help/ticket", { method: "POST", body: JSON.stringify({ name: "Kebede", phone: "0922000222", category: "EIMS", text: "ደረሰኝ ወደ ገቢዎች አይሄድም" }) }), env, cronApi);
+  const no = ((await r.json()) as any).no;
+  const wt = D1.raw.prepare("SELECT * FROM tickets WHERE kind='web' ORDER BY id DESC").get() as any;
+  check(sms.length === 1 && sms[0].url === "https://api.afromessage.com/api/send" && sms[0].auth === "Bearer AFRO-T" && sms[0].body.to === "+251922000222" && sms[0].body.from === "ID1" && sms[0].body.message.includes(no), "sms: confirmation sent to the web merchant with the ticket number");
+  check(calls.some((c) => c.m === "sendMessage" && c.p.message_thread_id === wt.topic_id && /የማረጋገጫ SMS ለደንበኛው ተልኳል/.test(c.p.text)) && /በSMS ይደርሰዋል/.test(wt.note), "sms: staff see the confirmation went out and that replies go by SMS");
+  const topicMsg = (id: number, extra: any) => send({ update_id: uid++, message: { message_id: id, date: 0, message_thread_id: wt.topic_id, is_topic_message: true, chat: { id: GROUP, type: "supergroup", title: "Staff", is_forum: true }, from: user(STAFF, "Abebe"), ...extra } });
+  calls.length = 0;
+  await topicMsg(99101, { text: "ሰላም፤ ኢንተርኔቱን አጥፍተው ያብሩት፣ ከዛ እንደገና ይሞክሩ።" });
+  const t1 = D1.raw.prepare("SELECT * FROM tickets WHERE id = ?").get(wt.id) as any;
+  check(sms.length === 2 && sms[1].body.message.includes("ኢንተርኔቱን አጥፍተው") && sms[1].body.message.includes(no) && t1.status === "taken" && !!t1.first_response_at && calls.some((c) => c.m === "setMessageReaction"), "sms: staff reply in the topic goes to the merchant by SMS and counts as the first response");
+  await topicMsg(99102, { text: "ረ".repeat(301) });
+  check(sms.length === 2 && calls.some((c) => c.m === "sendMessage" && /መልእክቱ ረጅም ነው \(301\/300/.test(c.p.text)), "sms: a reply over 300 characters is refused, staff told to shorten it");
+  await topicMsg(99103, { photo: [{ file_id: "f", file_unique_id: "u", width: 1, height: 1 }] });
+  check(sms.length === 2 && calls.some((c) => c.m === "sendMessage" && /ጽሑፍ ብቻ ነው/.test(c.p.text)), "sms: photos can't go by SMS, staff told");
+  smsFail = true;
+  await topicMsg(99104, { text: "ሌላ መልእክት" });
+  check(calls.some((c) => c.m === "sendMessage" && /SMS አልተላከም \(insufficient balance\)/.test(c.p.text)), "sms: AfroMessage error shown to staff with the reason");
+  smsFail = false;
+  await topicMsg(99105, { text: "/close", entities: [{ type: "bot_command", offset: 0, length: 6 }] });
+  const last = sms[sms.length - 1];
+  check(last.body.message.includes(no) && /ተዘግቷል/.test(last.body.message) && !calls.some((c) => c.p?.chat_id === wt.merchant_id), "sms: closing the ticket texts the merchant (no Telegram attempt)");
+  const logged = D1.raw.prepare("SELECT kind, ok FROM sms_log WHERE ticket_id = ? ORDER BY id").all(wt.id) as any[];
+  check(logged.map((l) => l.kind + l.ok).join(",") === "confirm1,reply1,reply0,closed1", "sms: every send logged with its result");
+  D1.raw.exec(`INSERT INTO sms_log (at, ticket_id, phone, kind, ok) SELECT datetime('now'), NULL, '+251900000000', 'reply', 1 FROM (WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 300) SELECT x FROM n)`);
+  const before = sms.length;
+  await webTicket(new Request("https://bot.example/help/ticket", { method: "POST", body: JSON.stringify({ name: "Almaz", phone: "0933000333", text: "ማሽኑ አይበራም ዛሬ" }) }), env, cronApi);
+  check(sms.length === before && (D1.raw.prepare("SELECT error FROM sms_log ORDER BY id DESC").get() as any).error === "limit", "sms: daily cap stops sending");
+  D1.raw.exec("DELETE FROM sms_log WHERE ticket_id IS NULL");
+  delete env.AFROMESSAGE_TOKEN;
+  delete env.AFROMESSAGE_FROM;
+  setSmsFetcher(null);
+}
+
 // self-migration on an empty database
 const fresh = makeD1(false);
 await ensureSchemaFresh({ DB: fresh } as any);
 const tables = (fresh.raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map((r) => r.name);
 check(["users", "staff", "tickets", "sessions", "settings", "oncall", "branches", "ticket_events", "etrade_cache"].every((t) => tables.includes(t)), "ensureSchema creates all tables");
 fresh.raw.exec("INSERT INTO tickets (merchant_id, category) VALUES (1,'X')");
-check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "9", "schema version 9");
+check((fresh.raw.prepare("SELECT value FROM settings WHERE key='schema_version'").get() as any).value === "10", "schema version 10");
 // upgrade from a v1 database
 const v1 = makeD1(false);
 v1.raw.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));

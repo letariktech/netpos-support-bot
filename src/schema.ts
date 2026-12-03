@@ -100,7 +100,16 @@ async function migrateV9(env: Env) {
   ]);
 }
 
-export const SCHEMA_VERSION = "9";
+/** AfroMessage SMS log (web-form tickets) */
+async function migrateV10(env: Env) {
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS sms_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, ticket_id INTEGER, phone TEXT NOT NULL, kind TEXT NOT NULL, ok INTEGER NOT NULL, provider_id TEXT, error TEXT )`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sms_at ON sms_log (at)`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_sms_ticket ON sms_log (ticket_id)`),
+  ]);
+}
+
+export const SCHEMA_VERSION = "10";
 
 export async function ensureSchema(env: Env): Promise<void> {
   if (ready) return;
@@ -123,7 +132,8 @@ export async function ensureSchema(env: Env): Promise<void> {
   if (version !== "6") await migrateV6(env);
   if (version !== "7") await migrateV7(env);
   if (version !== "8") await migrateV8(env);
-  await migrateV9(env);
+  if (version !== "9") await migrateV9(env);
+  await migrateV10(env);
   await env.DB.prepare(
     "INSERT INTO settings (key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   )

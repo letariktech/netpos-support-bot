@@ -7,6 +7,10 @@ export class Db {
   get raw() {
     return this.env.DB;
   }
+  /** the Worker's settings (for modules that need a variable, e.g. SMS) */
+  get config(): Env {
+    return this.env;
+  }
   private get d() {
     return this.env.DB;
   }
