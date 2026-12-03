@@ -5,7 +5,7 @@ import { scheduleDelete } from "./cleanup";
 import { clearPing, closeTicket, escalateKeyboard, pingRole, refreshSummary, relayToMerchant, staffKeyboard } from "./tickets";
 import { QUEUES, type Env, type Role } from "./types";
 import { esc, nowDb, personLink, weekStart } from "./util";
-import { SMS_REPLY_MAX, sendSms, smsEnabled, smsText } from "./sms";
+import { SMS_REPLY_MAX, afroSend, normPhone, sendSms, smsEnabled, smsText } from "./sms";
 
 const REQUESTABLE: Role[] = ["LEAD", "L1", "L2_EIMS", "L2_ONBOARD", "L2_HW", "L3", "SALES"];
 
@@ -20,12 +20,22 @@ export function registerStaff(bot: Bot, env: Env, db: Db) {
     const phone = (ctx.match ?? "").toString().trim();
     if (!phone) return void (await ctx.reply(`${head}\n\nአጠቃቀም፦ /smstest 09XXXXXXXX`, { parse_mode: "HTML" }));
     if (!smsEnabled(env)) return void (await ctx.reply(`${head}\n\n⚠️ AFROMESSAGE_TOKEN አልገባም — SMS ጠፍቷል።`, { parse_mode: "HTML" }));
-    const r = await sendSms(env, db, phone, "NetPOS Support: የSMS ሙከራ / SMS test ✅", "test", null);
-    const res = r.ok
-      ? `✅ AfroMessage ተቀብሎታል${r.id ? ` (id ${esc(r.id)})` : ""}። ስልኩ ላይ ካልደረሰ AfroMessage ዳሽቦርድ ውስጥ ያለውን log ይመልከቱ።`
-      : r.skipped === "phone"
-        ? "⚠️ ስልክ ቁጥሩ ትክክል አይደለም (09… ወይም 07…)።"
-        : `❌ አልተላከም፦ <code>${esc(r.error ?? r.skipped ?? "")}</code>`;
+    const to = normPhone(phone);
+    if (!to) return void (await ctx.reply(`${head}\n\n⚠️ ስልክ ቁጥሩ ትክክል አይደለም (09… ወይም 07…)።`, { parse_mode: "HTML" }));
+    // try the configured setup first, then simpler ones, and stop at the first that AfroMessage accepts
+    const tries: { label: string; from?: string; sender?: string; method: "POST" | "GET" }[] = [
+      { label: "POST · FROM + SENDER", from: env.AFROMESSAGE_FROM, sender: env.AFROMESSAGE_SENDER, method: "POST" },
+      { label: "POST · FROM ብቻ", from: env.AFROMESSAGE_FROM, method: "POST" },
+      { label: "POST · ያለ FROM/SENDER", method: "POST" },
+      { label: "GET · FROM + SENDER", from: env.AFROMESSAGE_FROM, sender: env.AFROMESSAGE_SENDER, method: "GET" },
+    ];
+    const lines: string[] = [];
+    for (const t of tries) {
+      const r = await afroSend(env, { to, message: "NetPOS Support: SMS test", from: t.from, sender: t.sender }, t.method);
+      lines.push(`${r.ok ? "✅" : "❌"} ${esc(t.label)}${r.ok ? (r.id ? ` (id ${esc(r.id)})` : "") : ` — <code>${esc(r.error ?? "")}</code>`}`);
+      if (r.ok) break;
+    }
+    const res = lines.join("\n");
     await ctx.reply(`${head}\n\n${res}`, { parse_mode: "HTML" });
   });
 

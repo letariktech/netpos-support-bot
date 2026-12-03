@@ -818,7 +818,7 @@ check(Object.keys((await import("../src/sectors")).TEMPLATE_FILE).length === 22,
   setSmsFetcher((async () => new Response("<html><body><h1>403 Forbidden</h1></body></html>", { status: 403 })) as any);
   calls.length = 0;
   await send(priv(ADMIN, "Admin", { text: "/smstest 0911223344", entities: [{ type: "bot_command", offset: 0, length: 8 }] }));
-  check(calls.some((c) => c.m === "sendMessage" && /HTTP 403: 403 Forbidden/.test(c.p.text) && /TOKEN ✅/.test(c.p.text)), "sms: /smstest shows the HTTP status and body of a failed send");
+  check(calls.some((c) => c.m === "sendMessage" && /HTTP 403: 403 Forbidden/.test(c.p.text) && /TOKEN ✅/.test(c.p.text) && (c.p.text.match(/❌/g) ?? []).length === 4), "sms: /smstest shows the HTTP status and body of a failed send");
 
   delete env.AFROMESSAGE_TOKEN;
   delete env.AFROMESSAGE_FROM;

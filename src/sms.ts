@@ -55,17 +55,31 @@ export async function sendSms(env: Env, db: Db, to: string | null | undefined, m
     return { ok: false, skipped: "limit", error: "limit" };
   }
 
-  const body: Record<string, string> = { to: phone, message };
-  if (env.AFROMESSAGE_FROM) body.from = env.AFROMESSAGE_FROM;
-  if (env.AFROMESSAGE_SENDER) body.sender = env.AFROMESSAGE_SENDER;
-  let res: SmsResult;
+  const res = await afroSend(env, { to: phone, message, from: env.AFROMESSAGE_FROM, sender: env.AFROMESSAGE_SENDER }, "POST");
+  await log(db, ticketId, phone, kind, res.ok, res.id ?? null, res.error ?? null);
+  return res;
+}
+
+/** one call to AfroMessage; empty from/sender are left out */
+export async function afroSend(
+  env: Env,
+  p: { to: string; message: string; from?: string; sender?: string },
+  method: "POST" | "GET",
+): Promise<SmsResult> {
+  const body: Record<string, string> = { to: p.to, message: p.message };
+  if (p.from) body.from = p.from;
+  if (p.sender) body.sender = p.sender;
   try {
-    const r = await (fetcherOverride ?? fetch)(API, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.AFROMESSAGE_TOKEN}`, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
-    });
+    const headers = { Authorization: `Bearer ${env.AFROMESSAGE_TOKEN}`, Accept: "application/json" };
+    const r =
+      method === "GET"
+        ? await (fetcherOverride ?? fetch)(`${API}?${new URLSearchParams(body)}`, { headers, signal: AbortSignal.timeout(15000) })
+        : await (fetcherOverride ?? fetch)(API, {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(15000),
+          });
     const raw = await r.text().catch(() => "");
     let j: { acknowledge?: string; response?: Record<string, unknown> } | null = null;
     try {
@@ -73,18 +87,13 @@ export async function sendSms(env: Env, db: Db, to: string | null | undefined, m
     } catch {
       /* not JSON: an HTML error page, a block page or an empty body */
     }
-    if (r.ok && j?.acknowledge === "success") {
-      res = { ok: true, id: String(j.response?.message_id ?? "") || undefined };
-    } else {
-      const errs = j?.response?.errors;
-      const detail = Array.isArray(errs) ? errs.join("; ") : j ? JSON.stringify(j.response ?? j) : raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "empty reply";
-      res = { ok: false, error: `HTTP ${r.status}: ${detail}`.slice(0, 200) };
-    }
+    if (r.ok && j?.acknowledge === "success") return { ok: true, id: String(j.response?.message_id ?? "") || undefined };
+    const errs = j?.response?.errors;
+    const detail = Array.isArray(errs) ? errs.join("; ") : j ? JSON.stringify(j.response ?? j) : raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "empty reply";
+    return { ok: false, error: `HTTP ${r.status}: ${detail}`.slice(0, 200) };
   } catch (e) {
-    res = { ok: false, error: String(e).slice(0, 200) };
+    return { ok: false, error: String(e).slice(0, 200) };
   }
-  await log(db, ticketId, phone, kind, res.ok, res.id ?? null, res.error ?? null);
-  return res;
 }
 
 async function log(db: Db, ticketId: number | null, phone: string, kind: SmsKind, ok: boolean, id: string | null, error: string | null) {
